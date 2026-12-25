@@ -1,6 +1,8 @@
 import React from 'react';
 import {
   Alert,
+  Image,
+  Linking,
   Modal,
   Pressable,
   ScrollView,
@@ -12,6 +14,10 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { AccentMode, AppSettings } from '../types/music';
 import { COLORS, FIXED_ACCENTS, SPEED_OPTIONS } from '../theme/tokens';
+
+const DEVELOPER_GITHUB = 'https://github.com/princedev4';
+const DEVELOPER_LINKEDIN = 'https://www.linkedin.com/in/prince-kumar-7916383a1/';
+const SURBYTE_LOGO = require('../../assets/logo.png');
 
 interface SettingsModalProps {
   visible: boolean;
@@ -47,6 +53,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         { text: 'Clear', style: 'destructive', onPress: onClearHistory },
       ]
     );
+  };
+
+  const openExternal = async (url: string, label: string) => {
+    try {
+      const supported = await Linking.canOpenURL(url);
+      if (supported) {
+        await Linking.openURL(url);
+      } else {
+        Alert.alert('Unable to open link', `Could not open ${label} on this device.`);
+      }
+    } catch {
+      Alert.alert('Unable to open link', `Could not open ${label} right now.`);
+    }
   };
 
   return (
@@ -174,13 +193,55 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <Text style={styles.dangerText}>Clear Recently Played History</Text>
             </Pressable>
 
-            <View style={styles.aboutCard}>
-              <Text style={styles.aboutTitle}>SurByte v1.0.2 • Open Source</Text>
+            <Text style={styles.sectionLabel}>About & Developer</Text>
+            <View style={styles.devCard}>
+              <View style={styles.devHeader}>
+                <Image source={SURBYTE_LOGO} style={styles.devLogo} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.aboutTitle}>SurByte v1.0.3</Text>
+                  <Text style={styles.devName}>Developed by Prince Dev</Text>
+                  <Text style={styles.devHandle}>@princedev4 • Open Source (MIT)</Text>
+                </View>
+              </View>
+
               <Text style={styles.aboutText}>
-                Built with React Native + Expo + TypeScript. Streaming powered by the open
-                Audius API, synced lyrics by LRCLIB, plus full local file playback. Ready to
-                expand to Desktop & native Media3 DSP Equalizer in future updates.
+                Built with React Native + Expo + TypeScript. Streaming powered by Audius,
+                synced lyrics by LRCLIB, plus full local audio file playback.
               </Text>
+
+              <View style={styles.socialDivider} />
+
+              <Pressable
+                onPress={() => openExternal(DEVELOPER_GITHUB, 'GitHub')}
+                style={({ pressed }) => [styles.socialRow, pressed && styles.socialPressed]}
+              >
+                <View style={styles.socialIconGitHub}>
+                  <Ionicons name="logo-github" size={20} color={COLORS.white} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.socialLabel}>GitHub</Text>
+                  <Text style={styles.socialSub} numberOfLines={1}>
+                    github.com/princedev4
+                  </Text>
+                </View>
+                <Ionicons name="open-outline" size={17} color={COLORS.textMuted} />
+              </Pressable>
+
+              <Pressable
+                onPress={() => openExternal(DEVELOPER_LINKEDIN, 'LinkedIn')}
+                style={({ pressed }) => [styles.socialRow, pressed && styles.socialPressed]}
+              >
+                <View style={styles.socialIconLinkedIn}>
+                  <Ionicons name="logo-linkedin" size={19} color={COLORS.white} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.socialLabel}>LinkedIn</Text>
+                  <Text style={styles.socialSub} numberOfLines={1}>
+                    linkedin.com/in/prince-kumar-7916383a1
+                  </Text>
+                </View>
+                <Ionicons name="open-outline" size={17} color={COLORS.textMuted} />
+              </Pressable>
             </View>
           </ScrollView>
         </View>
@@ -325,23 +386,89 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
   },
-  aboutCard: {
-    marginTop: 8,
-    padding: 14,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+  devCard: {
+    padding: 15,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.05)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.07)',
-    gap: 6,
+    borderColor: 'rgba(255,255,255,0.09)',
+    gap: 10,
+  },
+  devHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  devLogo: {
+    width: 52,
+    height: 52,
+    borderRadius: 14,
   },
   aboutTitle: {
+    color: COLORS.textPrimary,
+    fontSize: 16,
+    fontWeight: '800',
+    letterSpacing: -0.2,
+  },
+  devName: {
     color: COLORS.textPrimary,
     fontSize: 13.5,
     fontWeight: '700',
   },
-  aboutText: {
+  devHandle: {
     color: COLORS.textMuted,
+    fontSize: 11.5,
+    fontWeight: '500',
+  },
+  aboutText: {
+    color: COLORS.textSecondary,
     fontSize: 12,
-    lineHeight: 18,
+    lineHeight: 17,
+  },
+  socialDivider: {
+    height: 1,
+    backgroundColor: 'rgba(255,255,255,0.07)',
+    marginVertical: 2,
+  },
+  socialRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.07)',
+  },
+  socialPressed: {
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    transform: [{ scale: 0.99 }],
+  },
+  socialIconGitHub: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: '#1F242C',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  socialIconLinkedIn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: '#0A66C2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  socialLabel: {
+    color: COLORS.textPrimary,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  socialSub: {
+    color: COLORS.textMuted,
+    fontSize: 11.5,
+    marginTop: 1,
   },
 });
