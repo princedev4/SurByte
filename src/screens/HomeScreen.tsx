@@ -12,7 +12,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePlayer } from '../context/PlayerContext';
-import { getTrendingTracks } from '../services/audius';
+import { getHomeDiscoveryShelves, getTrendingTracks } from '../services/audius';
 import { Track } from '../types/music';
 import { COLORS, GENRES } from '../theme/tokens';
 import { Artwork } from '../components/Artwork';
@@ -38,6 +38,11 @@ export const HomeScreen: React.FC = () => {
 
   const [selectedGenre, setSelectedGenre] = useState<string>('All');
   const [tracks, setTracks] = useState<Track[]>([]);
+  const [phonkTracks, setPhonkTracks] = useState<Track[]>([]);
+  const [hindiTracks, setHindiTracks] = useState<Track[]>([]);
+  const [punjabiTracks, setPunjabiTracks] = useState<Track[]>([]);
+  const [allTimeTracks, setAllTimeTracks] = useState<Track[]>([]);
+  const [visibleQuickCount, setVisibleQuickCount] = useState(20);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,10 +51,24 @@ export const HomeScreen: React.FC = () => {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     setError(null);
+    setVisibleQuickCount(20);
 
     try {
-      const data = await getTrendingTracks(genre, 24);
-      setTracks(data);
+      if (genre === 'All') {
+        const shelves = await getHomeDiscoveryShelves();
+        setTracks(shelves.trending);
+        setPhonkTracks(shelves.phonk);
+        setHindiTracks(shelves.hindi);
+        setPunjabiTracks(shelves.punjabi);
+        setAllTimeTracks(shelves.allTime);
+      } else {
+        const data = await getTrendingTracks(genre, 50);
+        setTracks(data);
+        setPhonkTracks([]);
+        setHindiTracks([]);
+        setPunjabiTracks([]);
+        setAllTimeTracks([]);
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -67,8 +86,68 @@ export const HomeScreen: React.FC = () => {
   }, [selectedGenre, loadFeed]);
 
   const heroTrack = tracks[0] ?? null;
-  const trendingCarousel = tracks.slice(1, 9);
-  const quickPicks = tracks.slice(9);
+  const trendingCarousel = tracks.slice(1, 11);
+  const quickPicksAll = tracks.slice(11);
+  const quickPicks = quickPicksAll.slice(0, visibleQuickCount);
+  const hasMoreQuickPicks = visibleQuickCount < quickPicksAll.length;
+
+  const renderShelf = (title: string, list: Track[]) => {
+    if (loading || list.length === 0) return null;
+    return (
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>{title}</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.horizontalList}
+        >
+          {list.map((item) => (
+            <Pressable
+              key={`${title}-${item.id}`}
+              onPress={() => playTrack(item, list)}
+              style={styles.trendCard}
+            >
+              <View style={styles.trendArtWrap}>
+                <Artwork
+                  uri={item.artworkUrl}
+                  size={152}
+                  borderRadius={20}
+                  palette={item.palette}
+                />
+                <View
+                  style={[
+                    styles.trendPlayFab,
+                    {
+                      backgroundColor:
+                        currentTrack?.id === item.id
+                          ? accentColor
+                          : 'rgba(12,12,18,0.82)',
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name={
+                      currentTrack?.id === item.id && isPlaying ? 'pause' : 'play'
+                    }
+                    size={16}
+                    color={
+                      currentTrack?.id === item.id ? COLORS.black : COLORS.white
+                    }
+                  />
+                </View>
+              </View>
+              <Text numberOfLines={1} style={styles.cardTitle}>
+                {item.title}
+              </Text>
+              <Text numberOfLines={1} style={styles.cardArtist}>
+                {item.artist}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </View>
+    );
+  };
 
   return (
     <ScrollView
@@ -266,56 +345,16 @@ export const HomeScreen: React.FC = () => {
       )}
 
       {/* Trending Carousel */}
-      {!loading && trendingCarousel.length > 0 && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Trending on Audius</Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.horizontalList}
-          >
-            {trendingCarousel.map((item) => (
-              <Pressable
-                key={item.id}
-                onPress={() => playTrack(item, tracks)}
-                style={styles.trendCard}
-              >
-                <View style={styles.trendArtWrap}>
-                  <Artwork
-                    uri={item.artworkUrl}
-                    size={152}
-                    borderRadius={20}
-                    palette={item.palette}
-                  />
-                  <View
-                    style={[
-                      styles.trendPlayFab,
-                      {
-                        backgroundColor:
-                          currentTrack?.id === item.id ? accentColor : 'rgba(12,12,18,0.82)',
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name={
-                        currentTrack?.id === item.id && isPlaying ? 'pause' : 'play'
-                      }
-                      size={16}
-                      color={currentTrack?.id === item.id ? COLORS.black : COLORS.white}
-                    />
-                  </View>
-                </View>
-                <Text numberOfLines={1} style={styles.cardTitle}>
-                  {item.title}
-                </Text>
-                <Text numberOfLines={1} style={styles.cardArtist}>
-                  {item.artist}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        </View>
+      {renderShelf(
+        selectedGenre === 'All' ? 'Trending Now' : `${selectedGenre} Picks`,
+        trendingCarousel
       )}
+
+      {/* Curated Discovery Shelves (All tab) */}
+      {selectedGenre === 'All' && renderShelf('Phonk & Drift Beats', phonkTracks)}
+      {selectedGenre === 'All' && renderShelf('Hindi & Bollywood Vibes', hindiTracks)}
+      {selectedGenre === 'All' && renderShelf('Punjabi Hits', punjabiTracks)}
+      {selectedGenre === 'All' && renderShelf('All-Time Legends', allTimeTracks)}
 
       {/* Local Import Banner if empty */}
       {localTracks.length === 0 && (
@@ -338,7 +377,9 @@ export const HomeScreen: React.FC = () => {
       {/* Quick Picks List */}
       {!loading && quickPicks.length > 0 && (
         <View style={styles.sectionPad}>
-          <Text style={styles.sectionTitlePlain}>Quick Picks</Text>
+          <Text style={styles.sectionTitlePlain}>
+            More Songs ({quickPicksAll.length})
+          </Text>
           <View style={{ gap: 2 }}>
             {quickPicks.map((item, idx) => (
               <TrackRow
@@ -356,6 +397,16 @@ export const HomeScreen: React.FC = () => {
               />
             ))}
           </View>
+          {hasMoreQuickPicks && (
+            <Pressable
+              onPress={() => setVisibleQuickCount((c) => c + 20)}
+              style={[styles.loadMoreBtn, { borderColor: accentColor }]}
+            >
+              <Text style={[styles.loadMoreText, { color: accentColor }]}>
+                Load More Songs
+              </Text>
+            </Pressable>
+          )}
         </View>
       )}
     </ScrollView>
@@ -638,5 +689,18 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     fontSize: 12,
     marginTop: 2,
+  },
+  loadMoreBtn: {
+    marginTop: 14,
+    height: 44,
+    borderRadius: 999,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.05)',
+  },
+  loadMoreText: {
+    fontSize: 13.5,
+    fontWeight: '800',
   },
 });

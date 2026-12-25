@@ -89,7 +89,7 @@
 
 <p>Official builds and source releases are published <strong>only</strong> on this GitHub repository:</p>
 
-[![Download SurByte APK](https://img.shields.io/badge/Download%20APK-SurByte%20v1.0.4-ff5e7e?style=for-the-badge&logo=android&labelColor=0d1117)](https://github.com/princedev4/SurByte/releases/download/v1.0.4/SurByte-v1.0.4.apk)
+[![Download SurByte APK](https://img.shields.io/badge/Download%20APK-SurByte%20v1.1.0-ff5e7e?style=for-the-badge&logo=android&labelColor=0d1117)](https://github.com/princedev4/SurByte/releases/download/v1.1.0/SurByte-v1.1.0.apk)
 
 <br/>
 
@@ -127,7 +127,7 @@ npx expo start --web
 - [x] Animated time-synced lyrics with tap-to-seek (`LRCLIB`)
 - [x] Crossfade (0–12s), playback speed, volume/mute, sleep timer (`End of track`), and Stats for Nerds
 - [x] Persistent favorites, playlists, history, and search
-- [x] Signed/installable Android APK releases via GitHub Actions & GitHub Releases (`SurByte-v1.0.4.apk`)
+- [x] Signed/installable Android APK releases via GitHub Actions & GitHub Releases (`SurByte-v1.1.0.apk`)
 - [ ] Hardware 5-band DSP Equalizer & bit-perfect USB DAC output (native Kotlin Media3 module)
 - [x] In-app GitHub Releases auto-updater (check & direct APK download right inside **SurByte**)
 - [ ] Dedicated Desktop build (Electron / Tauri)

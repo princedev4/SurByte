@@ -34,6 +34,48 @@ interface AudiusTrack {
   user?: AudiusUser;
 }
 
+// Smart category-to-search mapping so virtual categories like Phonk, Hindi,
+// Punjabi, Bollywood & All-Time Hits always return rich, full-length songs.
+const SEARCH_CATEGORIES: Record<string, string> = {
+  Phonk: 'phonk drift phonk',
+  'Brazilian Phonk': 'brazilian phonk funk',
+  Hindi: 'hindi song',
+  Bollywood: 'bollywood hindi mashup',
+  Punjabi: 'punjabi song',
+  'Lo-Fi': 'lofi chill beats',
+  Workout: 'gym workout phonk bass',
+  Romantic: 'romantic love hindi',
+  Synthwave: 'synthwave retrowave',
+  'Deep House': 'deep house mix',
+};
+
+const REAL_AUDIUS_GENRES = new Set([
+  'Electronic',
+  'Rock',
+  'Metal',
+  'Alternative',
+  'Hip-Hop/Rap',
+  'Experimental',
+  'Punk',
+  'Folk',
+  'Pop',
+  'Ambient',
+  'Soundtrack',
+  'World',
+  'Jazz',
+  'Acoustic',
+  'Funk',
+  'R&B/Soul',
+  'Devotional',
+  'Classical',
+  'Reggae',
+  'Indie',
+  'Trap',
+  'Dubstep',
+  'Drum & Bass',
+  'House',
+]);
+
 async function resolveAudiusHost(): Promise<string> {
   if (cachedHost && Date.now() - cachedHostAt < 10 * 60 * 1000) {
     return cachedHost;
@@ -105,26 +147,105 @@ async function fetchFromHost<T>(path: string): Promise<{ data: T; host: string }
     : new Error('Unable to reach Audius music catalog right now.');
 }
 
-export async function getTrendingTracks(genre?: string, limit = 24): Promise<Track[]> {
-  const params = new URLSearchParams({ limit: String(limit) });
-  if (genre && genre !== 'All' && genre !== 'Trending') {
+function dedupeTracks(tracks: Track[]): Track[] {
+  const seen = new Set<string>();
+  const out: Track[] = [];
+  for (const t of tracks) {
+    if (!seen.has(t.id)) {
+      seen.add(t.id);
+      out.push(t);
+    }
+  }
+  return out;
+}
+
+export async function getTrendingTracks(
+  genre?: string,
+  limit = 50,
+  time: 'week' | 'month' | 'allTime' = 'week'
+): Promise<Track[]> {
+  // Route curated virtual categories cleanly to full-song Audius search
+  if (genre && genre === 'All-Time Hits') {
+    const params = new URLSearchParams({ limit: String(limit), time: 'allTime' });
+    const { data, host } = await fetchFromHost<AudiusTrack[]>(
+      `/v1/tracks/trending?${params.toString()}`
+    );
+    return dedupeTracks(
+      (Array.isArray(data) ? data : []).map((item) => mapAudiusTrack(item, host))
+    );
+  }
+
+  if (genre && SEARCH_CATEGORIES[genre]) {
+    return searchAudiusTracks(SEARCH_CATEGORIES[genre], limit, 0);
+  }
+
+  const params = new URLSearchParams({ limit: String(limit), time });
+  if (genre && genre !== 'All' && genre !== 'Trending' && REAL_AUDIUS_GENRES.has(genre)) {
     params.set('genre', genre);
   }
   const { data, host } = await fetchFromHost<AudiusTrack[]>(
     `/v1/tracks/trending?${params.toString()}`
   );
-  return (Array.isArray(data) ? data : []).map((item) => mapAudiusTrack(item, host));
+  return dedupeTracks(
+    (Array.isArray(data) ? data : []).map((item) => mapAudiusTrack(item, host))
+  );
 }
 
-export async function searchAudiusTracks(query: string, limit = 24): Promise<Track[]> {
+export async function searchAudiusTracks(
+  query: string,
+  limit = 50,
+  offset = 0
+): Promise<Track[]> {
   const trimmed = query.trim();
   if (!trimmed) return [];
   const params = new URLSearchParams({
     query: trimmed,
     limit: String(limit),
+    offset: String(offset),
   });
   const { data, host } = await fetchFromHost<AudiusTrack[]>(
     `/v1/tracks/search?${params.toString()}`
   );
-  return (Array.isArray(data) ? data : []).map((item) => mapAudiusTrack(item, host));
+  return dedupeTracks(
+    (Array.isArray(data) ? data : []).map((item) => mapAudiusTrack(item, host))
+  );
+}
+
+export interface HomeShelves {
+  trending: Track[];
+  phonk: Track[];
+  hindi: Track[];
+  punjabi: Track[];
+  allTime: Track[];
+}
+
+export async function getHomeDiscoveryShelves(): Promise<HomeShelves> {
+  const [trendingRes, phonkRes, hindiRes, punjabiRes, allTimeRes] =
+    await Promise.allSettled([
+      getTrendingTracks('All', 50, 'week'),
+      searchAudiusTracks('phonk drift', 20, 0),
+      searchAudiusTracks('hindi bollywood song', 20, 0),
+      searchAudiusTracks('punjabi song', 20, 0),
+      getTrendingTracks('All-Time Hits', 20, 'allTime'),
+    ]);
+
+  const pick = (r: PromiseSettledResult<Track[]>): Track[] =>
+    r.status === 'fulfilled' ? r.value : [];
+
+  const trending = pick(trendingRes);
+  if (
+    trending.length === 0 &&
+    phonkRes.status === 'rejected' &&
+    hindiRes.status === 'rejected'
+  ) {
+    throw new Error('Unable to reach Audius music catalog right now.');
+  }
+
+  return {
+    trending,
+    phonk: pick(phonkRes),
+    hindi: pick(hindiRes),
+    punjabi: pick(punjabiRes),
+    allTime: pick(allTimeRes),
+  };
 }

@@ -37,6 +37,8 @@ export const SearchScreen: React.FC = () => {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Track[]>([]);
   const [searching, setSearching] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const localMatches = useMemo(() => {
@@ -62,10 +64,12 @@ export const SearchScreen: React.FC = () => {
       setSearching(true);
       setError(null);
       try {
-        const list = await searchAudiusTracks(trimmed, 24);
+        const list = await searchAudiusTracks(trimmed, 50, 0);
         setResults(list);
+        setHasMore(list.length >= 40);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Search failed.');
+        setHasMore(false);
       } finally {
         setSearching(false);
       }
@@ -73,6 +77,29 @@ export const SearchScreen: React.FC = () => {
 
     return () => clearTimeout(timer);
   }, [query]);
+
+  const handleLoadMore = async () => {
+    const trimmed = query.trim();
+    if (!trimmed || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const more = await searchAudiusTracks(trimmed, 50, results.length);
+      if (more.length === 0) {
+        setHasMore(false);
+      } else {
+        setResults((prev) => {
+          const seen = new Set(prev.map((t) => t.id));
+          const unique = more.filter((t) => !seen.has(t.id));
+          return [...prev, ...unique];
+        });
+        setHasMore(more.length >= 40);
+      }
+    } catch {
+      setHasMore(false);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const combinedResults = [...localMatches, ...results];
 
@@ -236,6 +263,21 @@ export const SearchScreen: React.FC = () => {
                   onMore={() => openPlaylistSheet(track)}
                 />
               ))}
+              {hasMore && (
+                <Pressable
+                  onPress={handleLoadMore}
+                  disabled={loadingMore}
+                  style={[styles.loadMoreBtn, { borderColor: accentColor }]}
+                >
+                  {loadingMore ? (
+                    <ActivityIndicator size="small" color={accentColor} />
+                  ) : (
+                    <Text style={[styles.loadMoreText, { color: accentColor }]}>
+                      Load More Results
+                    </Text>
+                  )}
+                </Pressable>
+              )}
             </View>
           )}
         </View>
@@ -386,5 +428,18 @@ const styles = StyleSheet.create({
     letterSpacing: 0.7,
     marginBottom: 6,
     marginLeft: 4,
+  },
+  loadMoreBtn: {
+    marginTop: 14,
+    height: 44,
+    borderRadius: 999,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.05)',
+  },
+  loadMoreText: {
+    fontSize: 13.5,
+    fontWeight: '800',
   },
 });
