@@ -1,0 +1,3 @@
+-keep class com.surbyte.music.** { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**

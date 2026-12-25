@@ -1,0 +1,616 @@
+package com.surbyte.music.state
+
+import android.app.Application
+import android.content.ComponentName
+import android.net.Uri
+import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.surbyte.music.data.AudiusApi
+import com.surbyte.music.data.LyricsApi
+import com.surbyte.music.data.PrefsStore
+import com.surbyte.music.data.ScrobbleApi
+import com.surbyte.music.data.UpdaterApi
+import com.surbyte.music.media.SurBytePlaybackService
+import com.surbyte.music.model.AccentMode
+import com.surbyte.music.model.AppSettings
+import com.surbyte.music.model.AppTab
+import com.surbyte.music.model.EqPreset
+import com.surbyte.music.model.HomeShelves
+import com.surbyte.music.model.LyricsResult
+import com.surbyte.music.model.Playlist
+import com.surbyte.music.model.RepeatMode
+import com.surbyte.music.model.Track
+import com.surbyte.music.model.UpdateInfo
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.launch
+
+data class UiState(
+    val activeTab: AppTab = AppTab.HOME,
+    val selectedHomeGenre: String = "All",
+    val homeShelves: HomeShelves = HomeShelves(),
+    val homeGenreTracks: List<Track> = emptyList(),
+    val homeLoading: Boolean = true,
+    val homeError: String? = null,
+
+    val exploreTime: String = "week",
+    val exploreGenre: String = "All",
+    val exploreMoodLabel: String? = null,
+    val exploreTracks: List<Track> = emptyList(),
+    val exploreLoading: Boolean = false,
+    val exploreError: String? = null,
+
+    val searchQuery: String = "",
+    val searchResults: List<Track> = emptyList(),
+    val searchLoading: Boolean = false,
+    val searchLoadingMore: Boolean = false,
+    val searchHasMore: Boolean = false,
+    val searchError: String? = null,
+
+    val queue: List<Track> = emptyList(),
+    val currentIndex: Int = -1,
+    val isPlaying: Boolean = false,
+    val isBuffering: Boolean = false,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val shuffle: Boolean = false,
+    val repeatMode: RepeatMode = RepeatMode.OFF,
+    val volume: Float = 0.94f,
+    val playbackError: String? = null,
+
+    val sleepMinutesLeft: Int? = null,
+    val stopAfterTrack: Boolean = false,
+
+    val lyrics: LyricsResult = LyricsResult(),
+    val lyricsLoading: Boolean = false,
+
+    val favorites: List<Track> = emptyList(),
+    val playlists: List<Playlist> = emptyList(),
+    val history: List<Track> = emptyList(),
+    val recentSearches: List<String> = emptyList(),
+    val settings: AppSettings = AppSettings(),
+
+    val nowPlayingOpen: Boolean = false,
+    val settingsOpen: Boolean = false,
+    val playlistSheetTrack: Track? = null,
+    val playlistSheetOpen: Boolean = false,
+
+    val availableUpdate: UpdateInfo? = null,
+    val updatePopupOpen: Boolean = false,
+    val checkingUpdate: Boolean = false,
+    val updateStatusMsg: String? = null,
+) {
+    val currentTrack: Track?
+        get() = queue.getOrNull(currentIndex)
+
+    val accentColor: Color
+        get() = if (settings.accentMode == AccentMode.DYNAMIC.id) {
+            currentTrack?.accentColor ?: Color(0xFFFF334B)
+        } else {
+            Color(AccentMode.fromId(settings.accentMode).hex)
+        }
+}
+
+class SurByteViewModel(application: Application) : AndroidViewModel(application) {
+    private val store = PrefsStore(application)
+    private val initialSettings = store.loadSettings()
+
+    private val _state = MutableStateFlow(
+        UiState(
+            selectedHomeGenre = initialSettings.defaultHomeGenre.ifBlank { "All" },
+            favorites = store.loadFavorites(),
+            playlists = store.loadPlaylists(),
+            history = store.loadHistory(),
+            recentSearches = store.loadRecentSearches(),
+            settings = initialSettings,
+        )
+    )
+    val state: StateFlow<UiState> = _state.asStateFlow()
+
+    private var controller: MediaController? = null
+    private var searchJob: Job? = null
+    private var lyricsJob: Job? = null
+    private var tickerJob: Job? = null
+    private var sleepJob: Job? = null
+    private var lastScrobbledId: String? = null
+
+    init {
+        connectController()
+        loadHome(initialSettings.defaultHomeGenre.ifBlank { "All" })
+        loadExplore("All", "week", null)
+        if (initialSettings.autoCheckUpdates) {
+            viewModelScope.launch {
+                delay(2800)
+                checkForUpdates(silent = true)
+            }
+        }
+    }
+
+    private fun connectController() {
+        viewModelScope.launch {
+            runCatching {
+                val app = getApplication<Application>()
+                val token = SessionToken(app, ComponentName(app, SurBytePlaybackService::class.java))
+                val ctrl = MediaController.Builder(app, token).buildAsync().await()
+                controller = ctrl
+                ctrl.volume = _state.value.volume
+                ctrl.addListener(playerListener)
+                startPositionTicker()
+            }.onFailure { e ->
+                _state.update { it.copy(playbackError = e.message) }
+            }
+        }
+    }
+
+    private val playerListener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            _state.update { it.copy(isPlaying = isPlaying) }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            val ctrl = controller
+            _state.update {
+                it.copy(
+                    isBuffering = playbackState == Player.STATE_BUFFERING && !(ctrl?.isPlaying ?: false),
+                    durationMs = ctrl?.duration?.takeIf { d -> d > 0 } ?: it.durationMs,
+                )
+            }
+            if (playbackState == Player.STATE_ENDED && _state.value.stopAfterTrack) {
+                _state.update { it.copy(stopAfterTrack = false) }
+                controller?.pause()
+            }
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val ctrl = controller ?: return
+            val stopNow = _state.value.stopAfterTrack && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
+            if (stopNow) {
+                _state.update { it.copy(stopAfterTrack = false) }
+                ctrl.pause()
+                return
+            }
+            val newIdx = ctrl.currentMediaItemIndex
+            val track = _state.value.queue.getOrNull(newIdx)
+            _state.update {
+                it.copy(
+                    currentIndex = newIdx,
+                    durationMs = (track?.durationSec ?: 0) * 1000L,
+                    positionMs = 0L,
+                    playbackError = null,
+                )
+            }
+            if (track != null) {
+                recordHistory(track)
+                fetchLyricsFor(track)
+                val token = _state.value.settings.listenBrainzToken
+                if (token.isNotBlank()) {
+                    viewModelScope.launch { ScrobbleApi.submitNowPlaying(track, token) }
+                }
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            _state.update { it.copy(playbackError = error.localizedMessage ?: "Audio stream error") }
+        }
+    }
+
+    private fun startPositionTicker() {
+        tickerJob?.cancel()
+        tickerJob = viewModelScope.launch {
+            while (true) {
+                val ctrl = controller
+                if (ctrl != null) {
+                    val pos = ctrl.currentPosition.coerceAtLeast(0L)
+                    val dur = ctrl.duration.takeIf { it > 0 } ?: ((_state.value.currentTrack?.durationSec ?: 0) * 1000L)
+                    _state.update {
+                        it.copy(
+                            positionMs = pos,
+                            durationMs = dur,
+                            isPlaying = ctrl.isPlaying,
+                        )
+                    }
+                    // Submit ListenBrainz scrobble after 35s of listening
+                    val t = _state.value.currentTrack
+                    val token = _state.value.settings.listenBrainzToken
+                    if (t != null && token.isNotBlank() && pos > 35_000L && lastScrobbledId != t.id) {
+                        lastScrobbledId = t.id
+                        launch { ScrobbleApi.submitListen(t, token) }
+                    }
+                }
+                delay(500)
+            }
+        }
+    }
+
+    private fun Track.toMediaItem(): MediaItem =
+        MediaItem.Builder()
+            .setMediaId(id)
+            .setUri(streamUrl)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(title)
+                    .setArtist(artist)
+                    .setGenre(genre)
+                    .setArtworkUri(artworkUrl?.let(Uri::parse))
+                    .build()
+            )
+            .build()
+
+    fun setTab(tab: AppTab) {
+        _state.update { it.copy(activeTab = tab) }
+    }
+
+    fun selectHomeGenre(genre: String) {
+        _state.update { it.copy(selectedHomeGenre = genre) }
+        loadHome(genre)
+    }
+
+    fun loadHome(genre: String = _state.value.selectedHomeGenre) {
+        viewModelScope.launch {
+            _state.update { it.copy(homeLoading = true, homeError = null) }
+            runCatching {
+                if (genre == "All") {
+                    val shelves = AudiusApi.getHomeShelves()
+                    _state.update {
+                        it.copy(homeShelves = shelves, homeGenreTracks = emptyList(), homeLoading = false)
+                    }
+                } else {
+                    val list = AudiusApi.getTrending(genre, 50, "week")
+                    _state.update {
+                        it.copy(homeGenreTracks = list, homeLoading = false)
+                    }
+                }
+            }.onFailure { e ->
+                _state.update { it.copy(homeLoading = false, homeError = e.message ?: "Failed to load catalog") }
+            }
+        }
+    }
+
+    fun loadExplore(genre: String, time: String, moodLabel: String?, moodQuery: String? = null) {
+        _state.update {
+            it.copy(
+                exploreGenre = genre,
+                exploreTime = time,
+                exploreMoodLabel = moodLabel,
+                exploreLoading = true,
+                exploreError = null,
+            )
+        }
+        viewModelScope.launch {
+            runCatching {
+                if (!moodQuery.isNullOrBlank()) {
+                    AudiusApi.search(moodQuery, 40, 0)
+                } else {
+                    AudiusApi.getTrending(genre, 40, time)
+                }
+            }.onSuccess { list ->
+                _state.update { it.copy(exploreTracks = list, exploreLoading = false) }
+            }.onFailure { e ->
+                _state.update { it.copy(exploreLoading = false, exploreError = e.message ?: "Failed to load charts") }
+            }
+        }
+    }
+
+    fun updateSearchQuery(q: String) {
+        _state.update { it.copy(searchQuery = q, searchError = null) }
+        searchJob?.cancel()
+        val trimmed = q.trim()
+        if (trimmed.isEmpty()) {
+            _state.update { it.copy(searchResults = emptyList(), searchLoading = false, searchHasMore = false) }
+            return
+        }
+        searchJob = viewModelScope.launch {
+            delay(420)
+            _state.update { it.copy(searchLoading = true) }
+            runCatching { AudiusApi.search(trimmed, 40, 0) }
+                .onSuccess { list ->
+                    _state.update {
+                        it.copy(
+                            searchResults = list,
+                            searchLoading = false,
+                            searchHasMore = list.size >= 30,
+                        )
+                    }
+                }
+                .onFailure { e ->
+                    _state.update { it.copy(searchLoading = false, searchError = e.message) }
+                }
+        }
+    }
+
+    fun loadMoreSearch() {
+        val st = _state.value
+        val trimmed = st.searchQuery.trim()
+        if (trimmed.isEmpty() || st.searchLoadingMore) return
+        viewModelScope.launch {
+            _state.update { it.copy(searchLoadingMore = true) }
+            runCatching { AudiusApi.search(trimmed, 40, st.searchResults.size) }
+                .onSuccess { more ->
+                    val existingIds = st.searchResults.map { it.id }.toSet()
+                    val merged = st.searchResults + more.filter { it.id !in existingIds }
+                    _state.update {
+                        it.copy(
+                            searchResults = merged,
+                            searchLoadingMore = false,
+                            searchHasMore = more.size >= 30,
+                        )
+                    }
+                }
+                .onFailure {
+                    _state.update { it.copy(searchLoadingMore = false, searchHasMore = false) }
+                }
+        }
+    }
+
+    fun addRecentSearch(term: String) {
+        val clean = term.trim()
+        if (clean.isEmpty()) return
+        val next = (listOf(clean) + _state.value.recentSearches.filterNot { it.equals(clean, true) }).take(10)
+        _state.update { it.copy(recentSearches = next) }
+        store.saveRecentSearches(next)
+    }
+
+    fun clearRecentSearches() {
+        _state.update { it.copy(recentSearches = emptyList()) }
+        store.saveRecentSearches(emptyList())
+    }
+
+    fun playTrack(track: Track, list: List<Track> = listOf(track)) {
+        val queue = if (list.isEmpty()) listOf(track) else list
+        val idx = queue.indexOfFirst { it.id == track.id }.takeIf { it >= 0 } ?: 0
+        _state.update {
+            it.copy(
+                queue = queue,
+                currentIndex = idx,
+                durationMs = track.durationSec * 1000L,
+                positionMs = 0L,
+                playbackError = null,
+            )
+        }
+        val ctrl = controller
+        if (ctrl != null) {
+            ctrl.setMediaItems(queue.map { it.toMediaItem() }, idx, 0L)
+            val spd = _state.value.settings.playbackSpeed
+            if (kotlin.math.abs(spd - 1.0f) > 0.01f) {
+                ctrl.playbackParameters = PlaybackParameters(spd, 1.0f)
+            } else {
+                ctrl.playbackParameters = PlaybackParameters.DEFAULT
+            }
+            ctrl.prepare()
+            ctrl.play()
+        }
+        recordHistory(track)
+        fetchLyricsFor(track)
+    }
+
+    fun togglePlayPause() {
+        val ctrl = controller ?: return
+        if (ctrl.isPlaying) ctrl.pause() else ctrl.play()
+    }
+
+    fun skipNext() {
+        val ctrl = controller ?: return
+        if (ctrl.hasNextMediaItem()) ctrl.seekToNextMediaItem()
+    }
+
+    fun skipPrevious() {
+        val ctrl = controller ?: return
+        if (ctrl.currentPosition > 3500L) ctrl.seekTo(0L)
+        else if (ctrl.hasPreviousMediaItem()) ctrl.seekToPreviousMediaItem()
+        else ctrl.seekTo(0L)
+    }
+
+    fun seekTo(ms: Long) {
+        controller?.seekTo(ms.coerceAtLeast(0L))
+        _state.update { it.copy(positionMs = ms.coerceAtLeast(0L)) }
+    }
+
+    fun jumpToQueue(index: Int) {
+        val ctrl = controller ?: return
+        if (index in _state.value.queue.indices) {
+            ctrl.seekToDefaultPosition(index)
+            ctrl.play()
+        }
+    }
+
+    fun toggleShuffle() {
+        val next = !_state.value.shuffle
+        _state.update { it.copy(shuffle = next) }
+        controller?.shuffleModeEnabled = next
+    }
+
+    fun cycleRepeat() {
+        val next = when (_state.value.repeatMode) {
+            RepeatMode.OFF -> RepeatMode.ALL
+            RepeatMode.ALL -> RepeatMode.ONE
+            RepeatMode.ONE -> RepeatMode.OFF
+        }
+        _state.update { it.copy(repeatMode = next) }
+        controller?.repeatMode = when (next) {
+            RepeatMode.OFF -> Player.REPEAT_MODE_OFF
+            RepeatMode.ALL -> Player.REPEAT_MODE_ALL
+            RepeatMode.ONE -> Player.REPEAT_MODE_ONE
+        }
+    }
+
+    fun setVolume(vol: Float) {
+        val clamped = vol.coerceIn(0f, 1f)
+        _state.update { it.copy(volume = clamped) }
+        controller?.volume = clamped
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        val s = speed.coerceIn(0.5f, 2.0f)
+        updateSettings { it.copy(playbackSpeed = s) }
+        controller?.playbackParameters = if (kotlin.math.abs(s - 1.0f) > 0.01f) {
+            PlaybackParameters(s, 1.0f)
+        } else {
+            PlaybackParameters.DEFAULT
+        }
+    }
+
+    fun setSleepTimer(minutes: Int) {
+        sleepJob?.cancel()
+        if (minutes <= 0) {
+            _state.update { it.copy(sleepMinutesLeft = null) }
+            return
+        }
+        _state.update { it.copy(sleepMinutesLeft = minutes, stopAfterTrack = false) }
+        sleepJob = viewModelScope.launch {
+            var left = minutes
+            while (left > 0) {
+                delay(60_000L)
+                left -= 1
+                _state.update { it.copy(sleepMinutesLeft = if (left > 0) left else null) }
+            }
+            controller?.pause()
+        }
+    }
+
+    fun setStopAfterTrack(enabled: Boolean) {
+        if (enabled) {
+            sleepJob?.cancel()
+            _state.update { it.copy(stopAfterTrack = true, sleepMinutesLeft = null) }
+        } else {
+            _state.update { it.copy(stopAfterTrack = false) }
+        }
+    }
+
+    private fun recordHistory(track: Track) {
+        val next = (listOf(track) + _state.value.history.filterNot { it.id == track.id }).take(40)
+        _state.update { it.copy(history = next) }
+        store.saveHistory(next)
+    }
+
+    fun clearHistory() {
+        _state.update { it.copy(history = emptyList()) }
+        store.saveHistory(emptyList())
+    }
+
+    fun isFavorite(id: String): Boolean = _state.value.favorites.any { it.id == id }
+
+    fun toggleFavorite(track: Track) {
+        val current = _state.value.favorites
+        val next = if (current.any { it.id == track.id }) {
+            current.filterNot { it.id == track.id }
+        } else {
+            listOf(track) + current
+        }
+        _state.update { it.copy(favorites = next) }
+        store.saveFavorites(next)
+    }
+
+    fun createPlaylist(name: String, initialTrack: Track? = null) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        val pl = Playlist(
+            id = "pl_${System.currentTimeMillis()}",
+            name = clean,
+            tracks = if (initialTrack != null) listOf(initialTrack) else emptyList(),
+        )
+        val next = listOf(pl) + _state.value.playlists
+        _state.update { it.copy(playlists = next) }
+        store.savePlaylists(next)
+    }
+
+    fun deletePlaylist(id: String) {
+        val next = _state.value.playlists.filterNot { it.id == id }
+        _state.update { it.copy(playlists = next) }
+        store.savePlaylists(next)
+    }
+
+    fun toggleTrackInPlaylist(playlistId: String, track: Track) {
+        val next = _state.value.playlists.map { pl ->
+            if (pl.id != playlistId) pl
+            else if (pl.tracks.any { it.id == track.id }) pl.copy(tracks = pl.tracks.filterNot { it.id == track.id })
+            else pl.copy(tracks = pl.tracks + track)
+        }
+        _state.update { it.copy(playlists = next) }
+        store.savePlaylists(next)
+    }
+
+    fun fetchLyricsFor(track: Track?) {
+        lyricsJob?.cancel()
+        if (track == null || !_state.value.settings.autoFetchLyrics) {
+            _state.update { it.copy(lyrics = LyricsResult(), lyricsLoading = false) }
+            return
+        }
+        lyricsJob = viewModelScope.launch {
+            _state.update { it.copy(lyricsLoading = true, lyrics = LyricsResult()) }
+            val result = LyricsApi.fetch(track.title, track.artist, track.durationSec)
+            _state.update { it.copy(lyrics = result, lyricsLoading = false) }
+        }
+    }
+
+    fun updateSettings(transform: (AppSettings) -> AppSettings) {
+        val next = transform(_state.value.settings)
+        _state.update { it.copy(settings = next) }
+        store.saveSettings(next)
+        SurBytePlaybackService.fxController?.apply(
+            eqEnabled = next.eqEnabled,
+            preset = EqPreset.fromId(next.eqPreset),
+            bassStrength = next.bassBoostStrength,
+            virtualizerStrength = next.virtualizerStrength,
+        )
+    }
+
+    fun resetSettings() {
+        val defaults = AppSettings()
+        updateSettings { defaults }
+        controller?.playbackParameters = PlaybackParameters.DEFAULT
+    }
+
+    fun checkForUpdates(silent: Boolean = false) {
+        viewModelScope.launch {
+            if (!silent) _state.update { it.copy(checkingUpdate = true, updateStatusMsg = null) }
+            runCatching { UpdaterApi.checkLatest() }
+                .onSuccess { info ->
+                    _state.update {
+                        it.copy(
+                            checkingUpdate = false,
+                            availableUpdate = info,
+                            updatePopupOpen = if (info.hasUpdate) true else it.updatePopupOpen,
+                            updateStatusMsg = if (info.hasUpdate) {
+                                "New update v${info.latestVersion} available!"
+                            } else {
+                                "Up to date (v${info.latestVersion})"
+                            },
+                        )
+                    }
+                }
+                .onFailure {
+                    if (!silent) {
+                        _state.update {
+                            it.copy(checkingUpdate = false, updateStatusMsg = "Could not reach GitHub Releases.")
+                        }
+                    }
+                }
+        }
+    }
+
+    fun setNowPlayingOpen(open: Boolean) = _state.update { it.copy(nowPlayingOpen = open) }
+    fun setSettingsOpen(open: Boolean) = _state.update { it.copy(settingsOpen = open) }
+    fun openPlaylistSheet(track: Track?) = _state.update { it.copy(playlistSheetTrack = track, playlistSheetOpen = true) }
+    fun closePlaylistSheet() = _state.update { it.copy(playlistSheetOpen = false) }
+    fun closeUpdatePopup() = _state.update { it.copy(updatePopupOpen = false) }
+
+    override fun onCleared() {
+        tickerJob?.cancel()
+        sleepJob?.cancel()
+        controller?.release()
+        super.onCleared()
+    }
+}
