@@ -2,7 +2,7 @@
 
 <br/>
 
-<img src="assets/surbyte-logo.svg" alt="SurByte app icon" width="140" />
+<img src="assets/logo.png" alt="SurByte app icon" width="160" />
 
 # SurByte
 
@@ -89,11 +89,11 @@
 
 <p>Official builds and source releases are published <strong>only</strong> on this GitHub repository:</p>
 
-[![Download SurByte APK](https://img.shields.io/badge/Download%20APK-SurByte%20v1.0.0%20(25.4%20MB)-ff5e7e?style=for-the-badge&logo=android&labelColor=0d1117)](https://github.com/princedev4/SurByte/releases/download/v1.0.0/SurByte-v1.0.0.apk)
+[![Download SurByte APK](https://img.shields.io/badge/Download%20APK-SurByte%20v1.0.1-ff5e7e?style=for-the-badge&logo=android&labelColor=0d1117)](https://github.com/princedev4/SurByte/releases/download/v1.0.1/SurByte-v1.0.1.apk)
 
 <br/>
 
-[View all releases](https://github.com/princedev4/SurByte/releases/tag/v1.0.0) · **Android `arm64-v8a`** · Install directly by enabling *"Install unknown apps"* in your Android settings.
+[View all releases](https://github.com/princedev4/SurByte/releases/latest) · **Android `arm64-v8a`** · Install directly by enabling *"Install unknown apps"* in your Android settings.
 
 </div>
 
@@ -127,7 +127,7 @@ npx expo start --web
 - [x] Animated time-synced lyrics with tap-to-seek (`LRCLIB`)
 - [x] Crossfade (0–12s), playback speed, volume/mute, sleep timer (`End of track`), and Stats for Nerds
 - [x] Persistent favorites, playlists, history, and search
-- [x] Signed/installable Android APK releases via GitHub Actions & GitHub Releases (`SurByte-v1.0.0.apk`)
+- [x] Signed/installable Android APK releases via GitHub Actions & GitHub Releases (`SurByte-v1.0.1.apk`)
 - [ ] Hardware 5-band DSP Equalizer & bit-perfect USB DAC output (native Kotlin Media3 module)
 - [ ] Last.fm / ListenBrainz scrobbling & Discord Rich Presence
 - [ ] Dedicated Desktop build (Electron / Tauri)

@@ -2,11 +2,11 @@
   "expo": {
     "name": "SurByte",
     "slug": "SurByte",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#09090E",
+    "backgroundColor": "#0C0B10",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.surbyte.music"
@@ -14,7 +14,7 @@
     "android": {
       "package": "com.surbyte.music",
       "adaptiveIcon": {
-        "backgroundColor": "#09090E",
+        "backgroundColor": "#0C0B10",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"

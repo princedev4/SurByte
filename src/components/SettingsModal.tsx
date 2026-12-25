@@ -175,7 +175,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </Pressable>
 
             <View style={styles.aboutCard}>
-              <Text style={styles.aboutTitle}>SurByte v1.0.0 • Open Source</Text>
+              <Text style={styles.aboutTitle}>SurByte v1.0.1 • Open Source</Text>
               <Text style={styles.aboutText}>
                 Built with React Native + Expo + TypeScript. Streaming powered by the open
                 Audius API, synced lyrics by LRCLIB, plus full local file playback. Ready to
