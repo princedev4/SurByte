@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -23,7 +24,6 @@ export const SearchScreen: React.FC = () => {
     currentTrack,
     isPlaying,
     accentColor,
-    localTracks,
     recentSearches,
     settings,
     playTrack,
@@ -41,15 +41,13 @@ export const SearchScreen: React.FC = () => {
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const localMatches = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return [];
-    return localTracks.filter(
-      (t) =>
-        t.title.toLowerCase().includes(q) ||
-        t.artist.toLowerCase().includes(q)
+  const openInYouTubeMusic = (term: string) => {
+    const q = term.trim();
+    if (!q) return;
+    Linking.openURL(`https://music.youtube.com/search?q=${encodeURIComponent(q)}`).catch(
+      () => undefined
     );
-  }, [query, localTracks]);
+  };
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -101,7 +99,7 @@ export const SearchScreen: React.FC = () => {
     }
   };
 
-  const combinedResults = [...localMatches, ...results];
+  const combinedResults = results;
 
   const handleSubmit = (term?: string) => {
     const target = (term ?? query).trim();
@@ -129,7 +127,7 @@ export const SearchScreen: React.FC = () => {
           value={query}
           onChangeText={setQuery}
           onSubmitEditing={() => handleSubmit()}
-          placeholder="Songs, artists, moods or local files..."
+          placeholder="Songs, artists, moods or genres..."
           placeholderTextColor={COLORS.textMuted}
           style={styles.input}
           returnKeyType="search"
@@ -202,7 +200,7 @@ export const SearchScreen: React.FC = () => {
           {searching && (
             <View style={styles.loadingRow}>
               <ActivityIndicator size="small" color={accentColor} />
-              <Text style={styles.loadingText}>Searching Audius & local library...</Text>
+              <Text style={styles.loadingText}>Searching songs & playlists...</Text>
             </View>
           )}
 
@@ -220,28 +218,19 @@ export const SearchScreen: React.FC = () => {
             </View>
           )}
 
-          {localMatches.length > 0 && (
-            <View style={styles.resultGroup}>
-              <Text style={styles.groupLabel}>From Your Device ({localMatches.length})</Text>
-              {localMatches.map((track) => (
-                <TrackRow
-                  key={track.id}
-                  track={track}
-                  isActive={currentTrack?.id === track.id}
-                  isPlaying={currentTrack?.id === track.id && isPlaying}
-                  isFavorite={isFavorite(track.id)}
-                  accentColor={accentColor}
-                  showSourceBadge={settings.showSourceBadge}
-                  onPress={() => {
-                    addRecentSearch(query.trim());
-                    playTrack(track, combinedResults);
-                  }}
-                  onToggleFavorite={() => toggleFavorite(track)}
-                  onMore={() => openPlaylistSheet(track)}
-                />
-              ))}
+          <Pressable
+            onPress={() => openInYouTubeMusic(query)}
+            style={styles.ytBtn}
+          >
+            <View style={styles.ytIcon}>
+              <Ionicons name="play" size={14} color={COLORS.white} style={{ marginLeft: 1 }} />
             </View>
-          )}
+            <View style={{ flex: 1 }}>
+              <Text style={styles.ytTitle}>Search "{query.trim()}" on YouTube Music</Text>
+              <Text style={styles.ytSub}>Opens in the official YouTube Music app or browser</Text>
+            </View>
+            <Ionicons name="open-outline" size={16} color={COLORS.textMuted} />
+          </Pressable>
 
           {results.length > 0 && (
             <View style={styles.resultGroup}>
@@ -441,5 +430,34 @@ const styles = StyleSheet.create({
   loadMoreText: {
     fontSize: 13.5,
     fontWeight: '800',
+  },
+  ytBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,51,75,0.10)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,51,75,0.28)',
+    marginBottom: 14,
+  },
+  ytIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#FF334B',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ytTitle: {
+    color: COLORS.textPrimary,
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  ytSub: {
+    color: COLORS.textMuted,
+    fontSize: 11.5,
+    marginTop: 1,
   },
 });

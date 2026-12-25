@@ -4,7 +4,6 @@ import { AppSettings, Playlist, Track } from '../types/music';
 const KEYS = {
   favorites: '@surbyte/favorites_v1',
   playlists: '@surbyte/playlists_v1',
-  localTracks: '@surbyte/local_tracks_v1',
   history: '@surbyte/history_v1',
   recentSearches: '@surbyte/recent_searches_v1',
   settings: '@surbyte/settings_v1',
@@ -45,9 +44,6 @@ export const storage = {
 
   loadPlaylists: () => readJson<Playlist[]>(KEYS.playlists, []),
   savePlaylists: (playlists: Playlist[]) => writeJson(KEYS.playlists, playlists),
-
-  loadLocalTracks: () => readJson<Track[]>(KEYS.localTracks, []),
-  saveLocalTracks: (tracks: Track[]) => writeJson(KEYS.localTracks, tracks),
 
   loadHistory: () => readJson<Track[]>(KEYS.history, []),
   saveHistory: (tracks: Track[]) => writeJson(KEYS.history, tracks.slice(0, 40)),

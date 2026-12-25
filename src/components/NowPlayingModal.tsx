@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Animated,
   Dimensions,
+  Linking,
   Modal,
   Pressable,
   ScrollView,
@@ -440,14 +441,12 @@ export const NowPlayingModal: React.FC = () => {
                   <View style={styles.statRow}>
                     <Text style={styles.statKey}>Source</Text>
                     <Text style={styles.statVal}>
-                      {currentTrack.source === 'local' ? 'Local Storage' : 'Audius Public API'}
+                      {currentTrack.source === 'local' ? 'Device Audio' : 'Audius Public API'}
                     </Text>
                   </View>
                   <View style={styles.statRow}>
                     <Text style={styles.statKey}>Format</Text>
-                    <Text style={styles.statVal}>
-                      {currentTrack.source === 'local' ? 'Device Audio' : 'MP3 (audio/mpeg)'}
-                    </Text>
+                    <Text style={styles.statVal}>MP3 (audio/mpeg)</Text>
                   </View>
                   <View style={styles.statRow}>
                     <Text style={styles.statKey}>Playback Rate</Text>
@@ -472,6 +471,20 @@ export const NowPlayingModal: React.FC = () => {
                     </Text>
                   </View>
                 </View>
+
+                <Pressable
+                  onPress={() => {
+                    const q = `${currentTrack.title} ${currentTrack.artist}`;
+                    Linking.openURL(
+                      `https://music.youtube.com/search?q=${encodeURIComponent(q)}`
+                    ).catch(() => undefined);
+                  }}
+                  style={styles.ytShortcut}
+                >
+                  <Ionicons name="play-circle" size={18} color="#FF334B" />
+                  <Text style={styles.ytShortcutText}>Open in YouTube Music</Text>
+                  <Ionicons name="open-outline" size={14} color={COLORS.textMuted} />
+                </Pressable>
               </View>
             </ScrollView>
           )}
@@ -860,6 +873,23 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
     flexShrink: 1,
     textAlign: 'right',
+  },
+  ytShortcut: {
+    marginTop: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,51,75,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,51,75,0.3)',
+  },
+  ytShortcutText: {
+    color: COLORS.white,
+    fontSize: 13,
+    fontWeight: '700',
   },
   metaRow: {
     flexDirection: 'row',

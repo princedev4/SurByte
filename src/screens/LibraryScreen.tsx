@@ -15,7 +15,7 @@ import { COLORS } from '../theme/tokens';
 import { TrackRow } from '../components/TrackRow';
 import { Artwork } from '../components/Artwork';
 
-type LibTab = 'favorites' | 'playlists' | 'local' | 'history';
+type LibTab = 'favorites' | 'playlists' | 'history';
 
 export const LibraryScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
@@ -25,7 +25,6 @@ export const LibraryScreen: React.FC = () => {
     accentColor,
     favorites,
     playlists,
-    localTracks,
     history,
     settings,
     playTrack,
@@ -34,8 +33,6 @@ export const LibraryScreen: React.FC = () => {
     openPlaylistSheet,
     deletePlaylist,
     removeTrackFromPlaylist,
-    importLocalAudio,
-    removeLocalTrack,
     openSettings,
   } = usePlayer();
 
@@ -46,13 +43,6 @@ export const LibraryScreen: React.FC = () => {
   const activePlaylist = selectedPlaylist
     ? playlists.find((p) => p.id === selectedPlaylist.id) ?? null
     : null;
-
-  const handleImport = async () => {
-    const added = await importLocalAudio();
-    if (added > 0) {
-      setTab('local');
-    }
-  };
 
   const confirmDeletePlaylist = (pl: Playlist) => {
     Alert.alert('Delete playlist?', `"${pl.name}" will be permanently removed.`, [
@@ -65,13 +55,6 @@ export const LibraryScreen: React.FC = () => {
           if (selectedPlaylist?.id === pl.id) setSelectedPlaylist(null);
         },
       },
-    ]);
-  };
-
-  const confirmRemoveLocal = (id: string, title: string) => {
-    Alert.alert('Remove local track?', `Remove "${title}" from SurByte library?`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: () => removeLocalTrack(id) },
     ]);
   };
 
@@ -112,7 +95,6 @@ export const LibraryScreen: React.FC = () => {
           [
             { id: 'favorites', label: `Favorites (${favorites.length})` },
             { id: 'playlists', label: `Playlists (${playlists.length})` },
-            { id: 'local', label: `Local (${localTracks.length})` },
             { id: 'history', label: `History (${history.length})` },
           ] as const
         ).map((item) => {
@@ -188,7 +170,7 @@ export const LibraryScreen: React.FC = () => {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.createTitle}>Create New Playlist</Text>
-              <Text style={styles.createSub}>Mix Audius streams and local files</Text>
+              <Text style={styles.createSub}>Save and organize your favorite online tracks</Text>
             </View>
           </Pressable>
 
@@ -290,44 +272,6 @@ export const LibraryScreen: React.FC = () => {
                 onPress={() => playTrack(track, activePlaylist.tracks)}
                 onToggleFavorite={() => toggleFavorite(track)}
                 onMore={() => removeTrackFromPlaylist(activePlaylist.id, track.id)}
-              />
-            ))
-          )}
-        </View>
-      )}
-
-      {/* Local Files */}
-      {tab === 'local' && (
-        <View style={{ gap: 10 }}>
-          <Pressable
-            onPress={handleImport}
-            style={[styles.playAllBtn, { backgroundColor: accentColor }]}
-          >
-            <Ionicons name="folder-open" size={17} color={COLORS.black} />
-            <Text style={styles.playAllText}>Import Audio Files (MP3, FLAC, M4A)</Text>
-          </Pressable>
-
-          {localTracks.length === 0 ? (
-            <View style={styles.emptyBox}>
-              <Ionicons name="musical-notes-outline" size={38} color={COLORS.textMuted} />
-              <Text style={styles.emptyTitle}>No local files imported</Text>
-              <Text style={styles.emptySub}>
-                Select audio files from your phone storage to play them offline in SurByte.
-              </Text>
-            </View>
-          ) : (
-            localTracks.map((track) => (
-              <TrackRow
-                key={track.id}
-                track={track}
-                isActive={currentTrack?.id === track.id}
-                isPlaying={currentTrack?.id === track.id && isPlaying}
-                isFavorite={isFavorite(track.id)}
-                accentColor={accentColor}
-                showSourceBadge={settings.showSourceBadge}
-                onPress={() => playTrack(track, localTracks)}
-                onToggleFavorite={() => toggleFavorite(track)}
-                onMore={() => confirmRemoveLocal(track.id, track.title)}
               />
             ))
           )}

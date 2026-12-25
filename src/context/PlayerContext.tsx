@@ -13,7 +13,6 @@ import {
   useAudioPlayer,
   useAudioPlayerStatus,
 } from 'expo-audio';
-import * as DocumentPicker from 'expo-document-picker';
 import * as Haptics from 'expo-haptics';
 import {
   AppSettings,
@@ -24,8 +23,7 @@ import {
 } from '../types/music';
 import { DEFAULT_SETTINGS, storage } from '../services/storage';
 import { fetchLyrics } from '../services/lyrics';
-import { FIXED_ACCENTS, pickTrackPalette } from '../theme/tokens';
-import { cleanAudioFileName } from '../utils/format';
+import { FIXED_ACCENTS } from '../theme/tokens';
 
 const EMPTY_LYRICS: LyricsResult = {
   synced: [],
@@ -70,7 +68,6 @@ interface PlayerContextValue {
 
   favorites: Track[];
   playlists: Playlist[];
-  localTracks: Track[];
   history: Track[];
   recentSearches: string[];
   settings: AppSettings;
@@ -99,8 +96,6 @@ interface PlayerContextValue {
   deletePlaylist: (playlistId: string) => void;
   addTrackToPlaylist: (playlistId: string, track: Track) => void;
   removeTrackFromPlaylist: (playlistId: string, trackId: string) => void;
-  importLocalAudio: () => Promise<number>;
-  removeLocalTrack: (trackId: string) => void;
   addRecentSearch: (term: string) => void;
   clearRecentSearches: () => void;
   clearHistory: () => void;
@@ -138,7 +133,6 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const [favorites, setFavorites] = useState<Track[]>([]);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
-  const [localTracks, setLocalTracks] = useState<Track[]>([]);
   const [history, setHistory] = useState<Track[]>([]);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
@@ -184,11 +178,10 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   useEffect(() => {
     let active = true;
     (async () => {
-      const [favs, pls, locals, hist, searches, savedSettings] =
+      const [favs, pls, hist, searches, savedSettings] =
         await Promise.all([
           storage.loadFavorites(),
           storage.loadPlaylists(),
-          storage.loadLocalTracks(),
           storage.loadHistory(),
           storage.loadRecentSearches(),
           storage.loadSettings(),
@@ -196,7 +189,6 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       if (!active) return;
       setFavorites(favs);
       setPlaylists(pls);
-      setLocalTracks(locals);
       setHistory(hist);
       setRecentSearches(searches);
       setSettings(savedSettings);
@@ -215,9 +207,6 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   useEffect(() => {
     if (hydrated) storage.savePlaylists(playlists);
   }, [playlists, hydrated]);
-  useEffect(() => {
-    if (hydrated) storage.saveLocalTracks(localTracks);
-  }, [localTracks, hydrated]);
   useEffect(() => {
     if (hydrated) storage.saveHistory(history);
   }, [history, hydrated]);
@@ -764,54 +753,6 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     []
   );
 
-  const importLocalAudio = useCallback(async (): Promise<number> => {
-    try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: ['audio/*'],
-        multiple: true,
-        copyToCacheDirectory: true,
-      });
-      if (result.canceled || !result.assets || result.assets.length === 0) {
-        return 0;
-      }
-
-      const added: Track[] = result.assets.map((asset, idx) => {
-        const { title, artist } = cleanAudioFileName(asset.name || `Track ${idx + 1}`);
-        const id = `local_${asset.name}_${asset.size ?? idx}`;
-        return {
-          id,
-          title,
-          artist,
-          album: 'Device Audio',
-          duration: 0,
-          streamUrl: asset.uri,
-          source: 'local',
-          palette: pickTrackPalette(id),
-          addedAt: Date.now(),
-        };
-      });
-
-      setLocalTracks((prev) => {
-        const existingIds = new Set(prev.map((t) => t.id));
-        const unique = added.filter((t) => !existingIds.has(t.id));
-        return [...unique, ...prev];
-      });
-
-      // Immediately play first imported file if nothing is playing
-      if (!currentTrack && added.length > 0) {
-        playTrack(added[0], added);
-      }
-
-      return added.length;
-    } catch {
-      return 0;
-    }
-  }, [currentTrack, playTrack]);
-
-  const removeLocalTrack = useCallback((trackId: string) => {
-    setLocalTracks((prev) => prev.filter((t) => t.id !== trackId));
-  }, []);
-
   const addRecentSearch = useCallback((term: string) => {
     const clean = term.trim();
     if (!clean) return;
@@ -884,7 +825,6 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
 
     favorites,
     playlists,
-    localTracks,
     history,
     recentSearches,
     settings,
@@ -913,8 +853,6 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     deletePlaylist,
     addTrackToPlaylist,
     removeTrackFromPlaylist,
-    importLocalAudio,
-    removeLocalTrack,
     addRecentSearch,
     clearRecentSearches,
     clearHistory,

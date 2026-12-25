@@ -54,7 +54,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const confirmClearHistory = () => {
     Alert.alert(
       'Clear listening history?',
-      'Your favorites, playlists, and imported local files will stay safe.',
+      'Your favorites and playlists will stay safe.',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Clear', style: 'destructive', onPress: onClearHistory },
@@ -287,7 +287,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
               <Text style={styles.aboutText}>
                 Built with React Native + Expo + TypeScript. Streaming powered by Audius,
-                synced lyrics by LRCLIB, plus full local audio file playback.
+                synced lyrics by LRCLIB, plus official YouTube Music app shortcuts.
               </Text>
 
               <View style={styles.socialDivider} />

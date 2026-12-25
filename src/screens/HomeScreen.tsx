@@ -26,14 +26,12 @@ export const HomeScreen: React.FC = () => {
     isPlaying,
     accentColor,
     history,
-    localTracks,
     settings,
     playTrack,
     isFavorite,
     toggleFavorite,
     openPlaylistSheet,
     openSettings,
-    importLocalAudio,
   } = usePlayer();
 
   const [selectedGenre, setSelectedGenre] = useState<string>('All');
@@ -176,13 +174,6 @@ export const HomeScreen: React.FC = () => {
         </View>
         <View style={styles.topActions}>
           <Pressable
-            onPress={() => importLocalAudio()}
-            style={styles.headerBtn}
-            hitSlop={8}
-          >
-            <Ionicons name="folder-open-outline" size={20} color={COLORS.textPrimary} />
-          </Pressable>
-          <Pressable
             onPress={openSettings}
             style={styles.headerBtn}
             hitSlop={8}
@@ -240,9 +231,6 @@ export const HomeScreen: React.FC = () => {
               style={[styles.primaryBtn, { backgroundColor: accentColor }]}
             >
               <Text style={styles.primaryBtnText}>Retry</Text>
-            </Pressable>
-            <Pressable onPress={() => importLocalAudio()} style={styles.ghostBtn}>
-              <Text style={styles.ghostBtnText}>Play Local Files</Text>
             </Pressable>
           </View>
         </View>
@@ -355,24 +343,6 @@ export const HomeScreen: React.FC = () => {
       {selectedGenre === 'All' && renderShelf('Hindi & Bollywood Vibes', hindiTracks)}
       {selectedGenre === 'All' && renderShelf('Punjabi Hits', punjabiTracks)}
       {selectedGenre === 'All' && renderShelf('All-Time Legends', allTimeTracks)}
-
-      {/* Local Import Banner if empty */}
-      {localTracks.length === 0 && (
-        <View style={styles.sectionPad}>
-          <Pressable onPress={() => importLocalAudio()} style={styles.localBanner}>
-            <View style={[styles.localIcon, { backgroundColor: `${accentColor}26` }]}>
-              <Ionicons name="musical-note" size={22} color={accentColor} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.localTitle}>Play Your Own MP3 / FLAC Files</Text>
-              <Text style={styles.localSub}>
-                Import local songs to mix offline & online tracks in one queue
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
-          </Pressable>
-        </View>
-      )}
 
       {/* Quick Picks List */}
       {!loading && quickPicks.length > 0 && (

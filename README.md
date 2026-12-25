@@ -39,7 +39,8 @@
     <td width="50%" valign="top">
 
 #### Playback
-- **Hybrid Library** — Stream trending & searchable tracks from **Audius** alongside local `.mp3`, `.flac`, `.m4a`, `.wav`, and `.ogg` files in one queue.
+- **Online Music Catalog** — Stream trending, **Phonk**, **Brazilian Phonk**, **Hindi**, **Bollywood**, **Punjabi**, and **All-Time Legends** via the free, open **Audius API**, with **27 genres**, **12 mood cards**, and **Load More** pagination.
+- **Official YouTube Music Shortcut** — One-tap **"Open in YouTube Music"** buttons from Search and Now Playing (ToS-compliant, launches the official YouTube Music app/web).
 - **Smooth Crossfade** — Adjustable **0–12s** fade between tracks.
 - **Background Playback** — Foreground media session & lock-screen metadata support (`expo-audio`).
 - **Smart Queue Manager** — Jump to any track, move upcoming tracks up/down, remove items, or clear Up Next.
@@ -89,7 +90,7 @@
 
 <p>Official builds and source releases are published <strong>only</strong> on this GitHub repository:</p>
 
-[![Download SurByte APK](https://img.shields.io/badge/Download%20APK-SurByte%20v1.1.0-ff5e7e?style=for-the-badge&logo=android&labelColor=0d1117)](https://github.com/princedev4/SurByte/releases/download/v1.1.0/SurByte-v1.1.0.apk)
+[![Download SurByte APK](https://img.shields.io/badge/Download%20APK-SurByte%20v1.2.0-ff334b?style=for-the-badge&logo=android&labelColor=0d1117)](https://github.com/princedev4/SurByte/releases/download/v1.2.0/SurByte-v1.2.0.apk)
 
 <br/>
 
@@ -127,7 +128,7 @@ npx expo start --web
 - [x] Animated time-synced lyrics with tap-to-seek (`LRCLIB`)
 - [x] Crossfade (0–12s), playback speed, volume/mute, sleep timer (`End of track`), and Stats for Nerds
 - [x] Persistent favorites, playlists, history, and search
-- [x] Signed/installable Android APK releases via GitHub Actions & GitHub Releases (`SurByte-v1.1.0.apk`)
+- [x] Signed/installable Android APK releases via GitHub Actions & GitHub Releases (`SurByte-v1.2.0.apk`)
 - [ ] Hardware 5-band DSP Equalizer & bit-perfect USB DAC output (native Kotlin Media3 module)
 - [x] In-app GitHub Releases auto-updater (check & direct APK download right inside **SurByte**)
 - [ ] Dedicated Desktop build (Electron / Tauri)
