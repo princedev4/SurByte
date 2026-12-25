@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Image,
   Linking,
@@ -14,6 +15,12 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { AccentMode, AppSettings } from '../types/music';
 import { COLORS, FIXED_ACCENTS, SPEED_OPTIONS } from '../theme/tokens';
+import {
+  CURRENT_APP_VERSION,
+  UpdateInfo,
+  checkForAppUpdate,
+  formatBytes,
+} from '../services/updater';
 
 const DEVELOPER_GITHUB = 'https://github.com/princedev4';
 const DEVELOPER_LINKEDIN = 'https://www.linkedin.com/in/prince-kumar-7916383a1/';
@@ -53,6 +60,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         { text: 'Clear', style: 'destructive', onPress: onClearHistory },
       ]
     );
+  };
+
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+
+  const handleCheckUpdate = async () => {
+    setCheckingUpdate(true);
+    setUpdateError(null);
+    try {
+      const info = await checkForAppUpdate();
+      setUpdateInfo(info);
+    } catch {
+      setUpdateError('Could not reach GitHub Releases. Check your connection.');
+    } finally {
+      setCheckingUpdate(false);
+    }
   };
 
   const openExternal = async (url: string, label: string) => {
@@ -193,12 +217,69 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <Text style={styles.dangerText}>Clear Recently Played History</Text>
             </Pressable>
 
+            <Text style={styles.sectionLabel}>App Updates</Text>
+            <View style={styles.updateCard}>
+              <View style={styles.updateTopRow}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.rowTitle}>
+                    Installed: v{CURRENT_APP_VERSION}
+                  </Text>
+                  <Text style={styles.rowHint}>
+                    {updateError
+                      ? updateError
+                      : updateInfo
+                      ? updateInfo.hasUpdate
+                        ? `New version v${updateInfo.latestVersion} available${
+                            formatBytes(updateInfo.apkSizeBytes)
+                              ? ` (${formatBytes(updateInfo.apkSizeBytes)})`
+                              : ''
+                          }`
+                        : `You're on the latest version (v${updateInfo.latestVersion})`
+                      : 'Check GitHub Releases for the latest APK update'}
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={handleCheckUpdate}
+                  disabled={checkingUpdate}
+                  style={[
+                    styles.checkBtn,
+                    { borderColor: accentColor },
+                  ]}
+                >
+                  {checkingUpdate ? (
+                    <ActivityIndicator size="small" color={accentColor} />
+                  ) : (
+                    <Text style={[styles.checkBtnText, { color: accentColor }]}>
+                      Check
+                    </Text>
+                  )}
+                </Pressable>
+              </View>
+
+              {updateInfo?.hasUpdate && (
+                <Pressable
+                  onPress={() =>
+                    openExternal(
+                      updateInfo.apkDownloadUrl ?? updateInfo.releaseUrl,
+                      'SurByte Update'
+                    )
+                  }
+                  style={[styles.updateDownloadBtn, { backgroundColor: accentColor }]}
+                >
+                  <Ionicons name="download-outline" size={17} color={COLORS.black} />
+                  <Text style={styles.updateDownloadText}>
+                    Download v{updateInfo.latestVersion} APK
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+
             <Text style={styles.sectionLabel}>About & Developer</Text>
             <View style={styles.devCard}>
               <View style={styles.devHeader}>
                 <Image source={SURBYTE_LOGO} style={styles.devLogo} />
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={styles.aboutTitle}>SurByte v1.0.3</Text>
+                  <Text style={styles.aboutTitle}>SurByte v{CURRENT_APP_VERSION}</Text>
                   <Text style={styles.devName}>Developed by Prince Dev</Text>
                   <Text style={styles.devHandle}>@princedev4 • Open Source (MIT)</Text>
                 </View>
@@ -393,6 +474,46 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.09)',
     gap: 10,
+  },
+  updateCard: {
+    padding: 14,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.09)',
+    gap: 10,
+  },
+  updateTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  checkBtn: {
+    minWidth: 74,
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.05)',
+  },
+  checkBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  updateDownloadBtn: {
+    height: 42,
+    borderRadius: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+  },
+  updateDownloadText: {
+    color: COLORS.black,
+    fontSize: 13.5,
+    fontWeight: '800',
   },
   devHeader: {
     flexDirection: 'row',

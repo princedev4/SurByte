@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -13,6 +13,8 @@ import { MiniPlayer } from './src/components/MiniPlayer';
 import { NowPlayingModal } from './src/components/NowPlayingModal';
 import { PlaylistSheet } from './src/components/PlaylistSheet';
 import { SettingsModal } from './src/components/SettingsModal';
+import { UpdateModal } from './src/components/UpdateModal';
+import { UpdateInfo, checkForAppUpdate } from './src/services/updater';
 import { COLORS, DEFAULT_PALETTE } from './src/theme/tokens';
 import { TabName } from './src/types/music';
 
@@ -30,6 +32,27 @@ const TABS: {
 const SurByteShell: React.FC = () => {
   const insets = useSafeAreaInsets();
   const [activeTab, setActiveTab] = useState<TabName>('home');
+  const [availableUpdate, setAvailableUpdate] = useState<UpdateInfo | null>(null);
+  const [updateModalVisible, setUpdateModalVisible] = useState(false);
+
+  // Silently check GitHub Releases for a newer APK on startup
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(() => {
+      checkForAppUpdate()
+        .then((info) => {
+          if (active && info.hasUpdate) {
+            setAvailableUpdate(info);
+            setUpdateModalVisible(true);
+          }
+        })
+        .catch(() => undefined);
+    }, 2500);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, []);
   const {
     currentTrack,
     accentColor,
@@ -130,6 +153,12 @@ const SurByteShell: React.FC = () => {
         onClose={closeSettings}
         onUpdateSettings={updateSettings}
         onClearHistory={clearHistory}
+      />
+      <UpdateModal
+        visible={updateModalVisible}
+        update={availableUpdate}
+        accentColor={accentColor}
+        onClose={() => setUpdateModalVisible(false)}
       />
     </View>
   );
