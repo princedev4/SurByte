@@ -1,0 +1,43 @@
+<svg width="1200" height="340" viewBox="0 0 1200 340" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bgb" x1="0" y1="0" x2="1200" y2="340" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0C0A18"/>
+      <stop offset="50%" stop-color="#141129"/>
+      <stop offset="100%" stop-color="#090D16"/>
+    </linearGradient>
+    <radialGradient id="orbA" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(260 120) rotate(25) scale(360 220)">
+      <stop stop-color="#FF4F79" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#FF4F79" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="orbB" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(960 230) rotate(-18) scale(380 230)">
+      <stop stop-color="#2DD4A0" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#2DD4A0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF6B8B"/>
+      <stop offset="50%" stop-color="#9B7CFF"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="340" rx="28" fill="url(#bgb)"/>
+  <rect width="1200" height="340" rx="28" fill="url(#orbA)"/>
+  <rect width="1200" height="340" rx="28" fill="url(#orbB)"/>
+  <rect x="1" y="1" width="1198" height="338" rx="27" stroke="rgba(255,255,255,0.12)" stroke-width="2"/>
+  <g transform="translate(88, 108)">
+    <rect x="0" y="42" width="14" height="44" rx="7" fill="url(#bar)"/>
+    <rect x="26" y="16" width="14" height="96" rx="7" fill="url(#bar)"/>
+    <rect x="52" y="0" width="16" height="128" rx="8" fill="url(#bar)"/>
+    <rect x="80" y="24" width="14" height="80" rx="7" fill="url(#bar)"/>
+    <rect x="106" y="48" width="14" height="32" rx="7" fill="url(#bar)"/>
+  </g>
+  <text x="250" y="162" fill="#F7F7FA" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="78" font-weight="900" letter-spacing="-2">SurByte</text>
+  <text x="254" y="208" fill="rgba(247,247,250,0.72)" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="25" font-weight="500">Aesthetic Open-Source Music Player • Dynamic Glass • Synced Lyrics</text>
+  <g transform="translate(254, 236)">
+    <rect width="150" height="34" rx="17" fill="rgba(255,255,255,0.1)" stroke="rgba(255,255,255,0.18)"/>
+    <text x="75" y="22" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700">Android • iOS • Web</text>
+    <rect x="166" width="136" height="34" rx="17" fill="rgba(255,255,255,0.1)" stroke="rgba(255,255,255,0.18)"/>
+    <text x="234" y="22" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700">Expo SDK 58</text>
+    <rect x="318" width="128" height="34" rx="17" fill="rgba(255,255,255,0.1)" stroke="rgba(255,255,255,0.18)"/>
+    <text x="382" y="22" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700">MIT Licensed</text>
+  </g>
+</svg>

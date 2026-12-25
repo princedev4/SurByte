@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "SurByte",
+    "slug": "SurByte",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#09090E",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.surbyte.music"
+    },
+    "android": {
+      "package": "com.surbyte.music",
+      "adaptiveIcon": {
+        "backgroundColor": "#09090E",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": true,
+          "enableBackgroundRecording": false
+        }
+      ],
+      "expo-image"
+    ]
+  }
+}

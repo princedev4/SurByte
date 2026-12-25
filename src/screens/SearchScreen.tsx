@@ -1,0 +1,390 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { usePlayer } from '../context/PlayerContext';
+import { searchAudiusTracks } from '../services/audius';
+import { Track } from '../types/music';
+import { COLORS, MOOD_CARDS } from '../theme/tokens';
+import { TrackRow } from '../components/TrackRow';
+
+export const SearchScreen: React.FC = () => {
+  const insets = useSafeAreaInsets();
+  const {
+    currentTrack,
+    isPlaying,
+    accentColor,
+    localTracks,
+    recentSearches,
+    settings,
+    playTrack,
+    isFavorite,
+    toggleFavorite,
+    openPlaylistSheet,
+    addRecentSearch,
+    clearRecentSearches,
+  } = usePlayer();
+
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<Track[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const localMatches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    return localTracks.filter(
+      (t) =>
+        t.title.toLowerCase().includes(q) ||
+        t.artist.toLowerCase().includes(q)
+    );
+  }, [query, localTracks]);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setResults([]);
+      setSearching(false);
+      setError(null);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      setSearching(true);
+      setError(null);
+      try {
+        const list = await searchAudiusTracks(trimmed, 24);
+        setResults(list);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Search failed.');
+      } finally {
+        setSearching(false);
+      }
+    }, 420);
+
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  const combinedResults = [...localMatches, ...results];
+
+  const handleSubmit = (term?: string) => {
+    const target = (term ?? query).trim();
+    if (!target) return;
+    if (term) setQuery(term);
+    addRecentSearch(target);
+  };
+
+  return (
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={{
+        paddingTop: Math.max(insets.top, 14) + 6,
+        paddingBottom: currentTrack ? 175 : 110,
+        paddingHorizontal: 18,
+      }}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+    >
+      <Text style={styles.heading}>Search</Text>
+
+      <View style={styles.searchBar}>
+        <Ionicons name="search" size={19} color={COLORS.textMuted} />
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          onSubmitEditing={() => handleSubmit()}
+          placeholder="Songs, artists, moods or local files..."
+          placeholderTextColor={COLORS.textMuted}
+          style={styles.input}
+          returnKeyType="search"
+          autoCorrect={false}
+        />
+        {query.length > 0 && (
+          <Pressable onPress={() => setQuery('')} hitSlop={10}>
+            <Ionicons name="close-circle" size={19} color={COLORS.textMuted} />
+          </Pressable>
+        )}
+      </View>
+
+      {/* Default Browse State */}
+      {query.trim().length === 0 && (
+        <>
+          {recentSearches.length > 0 && (
+            <View style={styles.section}>
+              <View style={styles.rowHeader}>
+                <Text style={styles.subHeading}>Recent Searches</Text>
+                <Pressable onPress={clearRecentSearches} hitSlop={8}>
+                  <Text style={[styles.clearText, { color: accentColor }]}>Clear</Text>
+                </Pressable>
+              </View>
+              <View style={styles.recentWrap}>
+                {recentSearches.map((term) => (
+                  <Pressable
+                    key={term}
+                    onPress={() => handleSubmit(term)}
+                    style={styles.recentChip}
+                  >
+                    <Ionicons name="time-outline" size={13} color={COLORS.textMuted} />
+                    <Text style={styles.recentText}>{term}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          )}
+
+          <Text style={styles.subHeading}>Browse Moods & Genres</Text>
+          <View style={styles.moodGrid}>
+            {MOOD_CARDS.map((card) => (
+              <Pressable
+                key={card.id}
+                onPress={() => handleSubmit(card.query)}
+                style={styles.moodWrap}
+              >
+                <LinearGradient
+                  colors={[card.colors[0], card.colors[1]]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.moodCard}
+                >
+                  <Text style={styles.moodLabel}>{card.label}</Text>
+                  <Ionicons
+                    name={card.icon}
+                    size={26}
+                    color="rgba(255,255,255,0.85)"
+                    style={styles.moodIcon}
+                  />
+                </LinearGradient>
+              </Pressable>
+            ))}
+          </View>
+        </>
+      )}
+
+      {/* Active Search State */}
+      {query.trim().length > 0 && (
+        <View style={{ marginTop: 14 }}>
+          {searching && (
+            <View style={styles.loadingRow}>
+              <ActivityIndicator size="small" color={accentColor} />
+              <Text style={styles.loadingText}>Searching Audius & local library...</Text>
+            </View>
+          )}
+
+          {error && (
+            <View style={styles.errorBox}>
+              <Text style={styles.errorText}>{error}</Text>
+            </View>
+          )}
+
+          {!searching && combinedResults.length === 0 && !error && (
+            <View style={styles.emptyBox}>
+              <Ionicons name="search-outline" size={34} color={COLORS.textMuted} />
+              <Text style={styles.emptyTitle}>No matches found</Text>
+              <Text style={styles.emptySub}>Try a different song title, artist, or genre.</Text>
+            </View>
+          )}
+
+          {localMatches.length > 0 && (
+            <View style={styles.resultGroup}>
+              <Text style={styles.groupLabel}>From Your Device ({localMatches.length})</Text>
+              {localMatches.map((track) => (
+                <TrackRow
+                  key={track.id}
+                  track={track}
+                  isActive={currentTrack?.id === track.id}
+                  isPlaying={currentTrack?.id === track.id && isPlaying}
+                  isFavorite={isFavorite(track.id)}
+                  accentColor={accentColor}
+                  showSourceBadge={settings.showSourceBadge}
+                  onPress={() => {
+                    addRecentSearch(query.trim());
+                    playTrack(track, combinedResults);
+                  }}
+                  onToggleFavorite={() => toggleFavorite(track)}
+                  onMore={() => openPlaylistSheet(track)}
+                />
+              ))}
+            </View>
+          )}
+
+          {results.length > 0 && (
+            <View style={styles.resultGroup}>
+              <Text style={styles.groupLabel}>Online Results ({results.length})</Text>
+              {results.map((track) => (
+                <TrackRow
+                  key={track.id}
+                  track={track}
+                  isActive={currentTrack?.id === track.id}
+                  isPlaying={currentTrack?.id === track.id && isPlaying}
+                  isFavorite={isFavorite(track.id)}
+                  accentColor={accentColor}
+                  showSourceBadge={settings.showSourceBadge}
+                  onPress={() => {
+                    addRecentSearch(query.trim());
+                    playTrack(track, combinedResults);
+                  }}
+                  onToggleFavorite={() => toggleFavorite(track)}
+                  onMore={() => openPlaylistSheet(track)}
+                />
+              ))}
+            </View>
+          )}
+        </View>
+      )}
+    </ScrollView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  heading: {
+    color: COLORS.textPrimary,
+    fontSize: 30,
+    fontWeight: '900',
+    letterSpacing: -0.8,
+    marginBottom: 14,
+  },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    height: 48,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    backgroundColor: 'rgba(255,255,255,0.09)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+    marginBottom: 18,
+  },
+  input: {
+    flex: 1,
+    color: COLORS.textPrimary,
+    fontSize: 15,
+  },
+  section: {
+    marginBottom: 22,
+  },
+  rowHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  subHeading: {
+    color: COLORS.textPrimary,
+    fontSize: 17,
+    fontWeight: '800',
+    letterSpacing: -0.2,
+    marginBottom: 10,
+  },
+  clearText: {
+    fontSize: 13,
+    fontWeight: '700',
+    marginBottom: 10,
+  },
+  recentWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  recentChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.07)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+  },
+  recentText: {
+    color: COLORS.textPrimary,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  moodGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  moodWrap: {
+    width: '48%',
+  },
+  moodCard: {
+    height: 98,
+    borderRadius: 20,
+    padding: 14,
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  moodLabel: {
+    color: COLORS.white,
+    fontSize: 16,
+    fontWeight: '800',
+    letterSpacing: -0.2,
+  },
+  moodIcon: {
+    alignSelf: 'flex-end',
+  },
+  loadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 14,
+  },
+  loadingText: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+  },
+  errorBox: {
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,92,108,0.14)',
+    marginBottom: 12,
+  },
+  errorText: {
+    color: '#FFD0D6',
+    fontSize: 12.5,
+  },
+  emptyBox: {
+    paddingVertical: 54,
+    alignItems: 'center',
+    gap: 8,
+  },
+  emptyTitle: {
+    color: COLORS.textPrimary,
+    fontSize: 17,
+    fontWeight: '800',
+  },
+  emptySub: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  resultGroup: {
+    marginBottom: 16,
+  },
+  groupLabel: {
+    color: COLORS.textMuted,
+    fontSize: 11.5,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    letterSpacing: 0.7,
+    marginBottom: 6,
+    marginLeft: 4,
+  },
+});
