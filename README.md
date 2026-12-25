@@ -90,11 +90,11 @@
 
 <p>Official builds and source releases are published <strong>only</strong> on this GitHub repository:</p>
 
-[![Download SurByte APK](https://img.shields.io/badge/Download%20APK-SurByte%20v1.3.0-ff334b?style=for-the-badge&logo=android&labelColor=0d1117)](https://github.com/princedev4/SurByte/releases/download/v1.3.0/SurByte-v1.3.0.apk)
+[![Download SurByte APK](https://img.shields.io/badge/Download%20APK-SurByte%20v1.3.1-ff334b?style=for-the-badge&logo=android&labelColor=0d1117)](https://github.com/princedev4/SurByte/releases/download/v1.3.1/SurByte-v1.3.1.apk)
 
 <br/>
 
-[View all releases](https://github.com/princedev4/SurByte/releases/latest) · **Android `arm64-v8a`** · Install directly by enabling *"Install unknown apps"* in your Android settings.
+[View all releases](https://github.com/princedev4/SurByte/releases/latest) · **Android `arm64-v8a + armeabi-v7a`** · Signed with **v1 + v2 + v3** schemes. Install directly by enabling *"Install unknown apps"* in your Android settings.
 
 </div>
 
@@ -130,7 +130,7 @@ npx expo start --web
 - [x] Persistent favorites, playlists, history, and search
 - [x] Dedicated **Explore** tab (This Week / Month / All-Time charts, Moods & Vibes, Genres, Play All / Shuffle)
 - [x] Full BitChord-style **Settings** (AMOLED pure black, Wi-Fi/Mobile quality prefs, Crossfade, EQ, Lyrics size, Compact rows, Stats toggle, Reset, Library stats)
-- [x] Signed/installable Android APK releases via GitHub Actions & GitHub Releases (`SurByte-v1.3.0.apk`)
+- [x] Signed/installable Android APK releases via GitHub Actions & GitHub Releases (`SurByte-v1.3.1.apk`)
 - [ ] Hardware 5-band DSP Equalizer & bit-perfect USB DAC output (native Kotlin Media3 module)
 - [x] In-app GitHub Releases auto-updater (check & direct APK download right inside **SurByte**)
 - [ ] Dedicated Desktop build (Electron / Tauri)

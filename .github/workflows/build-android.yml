@@ -9,7 +9,7 @@ on:
       release_tag:
         description: 'GitHub Release tag to attach APK to'
         required: true
-        default: 'v1.0.0'
+        default: 'v1.3.1'
 
 permissions:
   contents: write
@@ -55,28 +55,62 @@ jobs:
           CI: '1'
         run: npx expo prebuild --platform android --non-interactive
 
-      - name: Build Android Release APK
+      - name: Build Android Release APK (Universal ARM 32-bit + 64-bit)
         working-directory: android
         env:
-          ORG_GRADLE_PROJECT_reactNativeArchitectures: arm64-v8a
+          ORG_GRADLE_PROJECT_reactNativeArchitectures: armeabi-v7a,arm64-v8a
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
 
-      - name: Package APK with release name
+      - name: Align, Sign (v1+v2+v3), and Verify APK
         id: pkg
         run: |
           TAG="${{ github.event.inputs.release_tag || github.ref_name }}"
           if [ "$TAG" = "main" ] || [ -z "$TAG" ]; then
-            TAG="v1.0.0"
+            TAG="v1.3.1"
           fi
           APK_SRC=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
           if [ -z "$APK_SRC" ]; then
             echo "ERROR: No APK found under android/app/build/outputs/apk/release"
             exit 1
           fi
+
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
+          ZIPALIGN="$BUILD_TOOLS/zipalign"
+          APKSIGNER="$BUILD_TOOLS/apksigner"
+          AAPT="$BUILD_TOOLS/aapt2"
+          KEYSTORE="android/app/debug.keystore"
+
+          if [ ! -f "$KEYSTORE" ]; then
+            echo "Generating fallback keystore..."
+            keytool -genkeypair -v -keystore /tmp/surbyte-release.keystore \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=SurByte,OU=OpenSource,O=PrinceDev,L=India,S=IN,C=IN"
+            KEYSTORE="/tmp/surbyte-release.keystore"
+          fi
+
+          "$ZIPALIGN" -p -f 4 "$APK_SRC" /tmp/SurByte-aligned.apk
+
           APK_OUT="SurByte-${TAG}.apk"
-          cp "$APK_SRC" "$APK_OUT"
+          "$APKSIGNER" sign \
+            --ks "$KEYSTORE" \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --ks-key-alias androiddebugkey \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "$APK_OUT" \
+            /tmp/SurByte-aligned.apk
+
+          echo "=== Verifying APK Signature ==="
+          "$APKSIGNER" verify --verbose "$APK_OUT"
+
+          echo "=== Verifying APK Metadata & ABIs ==="
+          "$AAPT" dump badging "$APK_OUT" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|native-code:|application-label:)" || true
+
           ls -lh "$APK_OUT"
           echo "apk_file=$APK_OUT" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
