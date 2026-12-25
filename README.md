@@ -89,9 +89,11 @@
 
 <p>Official builds and source releases are published <strong>only</strong> on this GitHub repository:</p>
 
-[![Download from GitHub Releases](https://img.shields.io/badge/GitHub%20Releases-Download%20SurByte-ff5e7e?style=for-the-badge&logo=github&labelColor=0d1117)](https://github.com/princedev4/SurByte/releases)
+[![Download SurByte APK](https://img.shields.io/badge/Download%20APK-SurByte%20v1.0.0%20(25.4%20MB)-ff5e7e?style=for-the-badge&logo=android&labelColor=0d1117)](https://github.com/princedev4/SurByte/releases/download/v1.0.0/SurByte-v1.0.0.apk)
 
-> **Mobile APK builds** will appear on the [Releases](https://github.com/princedev4/SurByte/releases) page once built via **EAS Build / Android Studio**. Until then, run the latest version instantly using **Expo Go** or the web preview below.
+<br/>
+
+[View all releases](https://github.com/princedev4/SurByte/releases/tag/v1.0.0) · **Android `arm64-v8a`** · Install directly by enabling *"Install unknown apps"* in your Android settings.
 
 </div>
 
@@ -125,7 +127,7 @@ npx expo start --web
 - [x] Animated time-synced lyrics with tap-to-seek (`LRCLIB`)
 - [x] Crossfade (0–12s), playback speed, volume/mute, sleep timer (`End of track`), and Stats for Nerds
 - [x] Persistent favorites, playlists, history, and search
-- [ ] Signed Android APK releases via GitHub Releases / EAS Build
+- [x] Signed/installable Android APK releases via GitHub Actions & GitHub Releases (`SurByte-v1.0.0.apk`)
 - [ ] Hardware 5-band DSP Equalizer & bit-perfect USB DAC output (native Kotlin Media3 module)
 - [ ] Last.fm / ListenBrainz scrobbling & Discord Rich Presence
 - [ ] Dedicated Desktop build (Electron / Tauri)
