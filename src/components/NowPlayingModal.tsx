@@ -118,20 +118,26 @@ export const NowPlayingModal: React.FC = () => {
       onRequestClose={closeNowPlaying}
     >
       <LinearGradient
-        colors={[
-          currentTrack.palette.primary,
-          currentTrack.palette.secondary,
-          '#0A0A10',
-          '#07070B',
-        ]}
-        locations={[0, 0.28, 0.65, 1]}
+        colors={
+          settings.amoledBlack
+            ? [currentTrack.palette.secondary, '#000000', '#000000']
+            : [
+                currentTrack.palette.primary,
+                currentTrack.palette.secondary,
+                '#0A0A10',
+                '#07070B',
+              ]
+        }
+        locations={settings.amoledBlack ? [0, 0.35, 1] : [0, 0.28, 0.65, 1]}
         style={[
           styles.container,
           { paddingTop: Math.max(insets.top, 16), paddingBottom: Math.max(insets.bottom, 16) },
         ]}
       >
         {/* Dark soft overlay so typography stays ultra-legible */}
-        <MotionCanvas palette={currentTrack.palette} playing={isPlaying} />
+        {settings.motionCanvas && (
+          <MotionCanvas palette={currentTrack.palette} playing={isPlaying} />
+        )}
         <View style={styles.legibilityOverlay} pointerEvents="none" />
 
         {/* Header */}
@@ -198,6 +204,7 @@ export const NowPlayingModal: React.FC = () => {
               loading={lyricsLoading}
               position={effectivePos}
               accentColor={accentColor}
+              sizeMode={settings.lyricsSize}
               onSeek={(t) => {
                 seekTo(t);
                 setPanel('lyrics');
@@ -430,6 +437,7 @@ export const NowPlayingModal: React.FC = () => {
               </View>
 
               {/* Stats for Nerds (BitChord-style live stream info) */}
+              {settings.showStatsOnPlayer && (
               <View style={styles.audioCard}>
                 <View style={styles.audioHeaderRow}>
                   <Text style={styles.audioTitle}>Stats for Nerds</Text>
@@ -486,6 +494,7 @@ export const NowPlayingModal: React.FC = () => {
                   <Ionicons name="open-outline" size={14} color={COLORS.textMuted} />
                 </Pressable>
               </View>
+              )}
             </ScrollView>
           )}
         </View>

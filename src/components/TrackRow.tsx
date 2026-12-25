@@ -14,6 +14,7 @@ interface TrackRowProps {
   isFavorite: boolean;
   accentColor: string;
   showSourceBadge?: boolean;
+  compact?: boolean;
   index?: number;
   onPress: () => void;
   onToggleFavorite: () => void;
@@ -27,6 +28,7 @@ export const TrackRow: React.FC<TrackRowProps> = ({
   isFavorite,
   accentColor,
   showSourceBadge = true,
+  compact = false,
   index,
   onPress,
   onToggleFavorite,
@@ -37,6 +39,7 @@ export const TrackRow: React.FC<TrackRowProps> = ({
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
+        compact && styles.rowCompact,
         isActive && {
           backgroundColor: 'rgba(255,255,255,0.08)',
           borderColor: 'rgba(255,255,255,0.12)',
@@ -50,8 +53,8 @@ export const TrackRow: React.FC<TrackRowProps> = ({
       <View style={styles.artWrap}>
         <Artwork
           uri={track.artworkUrl}
-          size={52}
-          borderRadius={12}
+          size={compact ? 42 : 52}
+          borderRadius={compact ? 10 : 12}
           palette={track.palette}
         />
         {isActive && (
@@ -128,6 +131,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'transparent',
     gap: 12,
+  },
+  rowCompact: {
+    paddingVertical: 5,
+    paddingHorizontal: 8,
+    gap: 10,
   },
   pressed: {
     backgroundColor: 'rgba(255,255,255,0.06)',

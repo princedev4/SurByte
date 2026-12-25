@@ -17,6 +17,7 @@ export const COLORS = {
 };
 
 export const FIXED_ACCENTS: Record<Exclude<AccentMode, 'dynamic'>, string> = {
+  red: '#FF334B',
   coral: '#FF5E7E',
   violet: '#9B7CFF',
   cyan: '#38BDF8',

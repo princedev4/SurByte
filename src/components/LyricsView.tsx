@@ -10,15 +10,22 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { LyricLine, LyricsResult } from '../types/music';
+import { LyricLine, LyricsResult, LyricsSize } from '../types/music';
 import { findActiveLyricIndex } from '../services/lyrics';
 import { COLORS } from '../theme/tokens';
+
+const FONT_SCALE: Record<LyricsSize, { normal: number; active: number; line: number; activeLine: number }> = {
+  sm: { normal: 18, active: 22, line: 26, activeLine: 30 },
+  md: { normal: 22, active: 26, line: 30, activeLine: 34 },
+  lg: { normal: 26, active: 31, line: 35, activeLine: 40 },
+};
 
 interface LyricsViewProps {
   lyrics: LyricsResult;
   loading: boolean;
   position: number;
   accentColor: string;
+  sizeMode?: LyricsSize;
   onSeek: (seconds: number) => void;
   onRetry: () => void;
 }
@@ -29,9 +36,10 @@ const AnimatedLyricLine: React.FC<{
   isPast: boolean;
   distance: number;
   accentColor: string;
+  fontCfg: { normal: number; active: number; line: number; activeLine: number };
   onPress: () => void;
   onLayoutY: (y: number) => void;
-}> = ({ line, isActive, isPast, distance, accentColor, onPress, onLayoutY }) => {
+}> = ({ line, isActive, isPast, distance, accentColor, fontCfg, onPress, onLayoutY }) => {
   const scale = useRef(new Animated.Value(isActive ? 1.03 : 0.96)).current;
   const opacity = useRef(new Animated.Value(isActive ? 1 : 0.36)).current;
 
@@ -80,8 +88,11 @@ const AnimatedLyricLine: React.FC<{
         <Text
           style={[
             styles.lyricLine,
+            { fontSize: fontCfg.normal, lineHeight: fontCfg.line },
             isActive && styles.lyricLineActive,
             isActive && {
+              fontSize: fontCfg.active,
+              lineHeight: fontCfg.activeLine,
               color: COLORS.white,
               textShadowColor: accentColor,
             },
@@ -99,9 +110,11 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   loading,
   position,
   accentColor,
+  sizeMode = 'md',
   onSeek,
   onRetry,
 }) => {
+  const fontCfg = FONT_SCALE[sizeMode];
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const lineOffsets = useRef<Record<number, number>>({});
   const lastScrolledIdx = useRef<number>(-1);
@@ -154,6 +167,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
             isPast={activeIdx >= 0 && idx < activeIdx}
             distance={activeIdx >= 0 ? Math.abs(idx - activeIdx) : 2}
             accentColor={accentColor}
+            fontCfg={fontCfg}
             onLayoutY={(y) => {
               lineOffsets.current[idx] = y;
             }}

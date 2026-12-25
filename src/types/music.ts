@@ -2,9 +2,13 @@ export type TrackSource = 'audius' | 'local';
 
 export type RepeatMode = 'off' | 'all' | 'one';
 
-export type AccentMode = 'dynamic' | 'coral' | 'violet' | 'cyan' | 'emerald';
+export type AccentMode = 'dynamic' | 'red' | 'coral' | 'violet' | 'cyan' | 'emerald';
 
-export type TabName = 'home' | 'search' | 'library';
+export type TabName = 'home' | 'explore' | 'search' | 'library';
+
+export type AudioQuality = 'low' | 'balanced' | 'high';
+
+export type LyricsSize = 'sm' | 'md' | 'lg';
 
 export type EqPresetId =
   | 'flat'
@@ -70,10 +74,21 @@ export interface EqPreset {
 
 export interface AppSettings {
   accentMode: AccentMode;
+  amoledBlack: boolean;
+  motionCanvas: boolean;
+  compactRows: boolean;
   defaultSpeed: number;
   preservePitch: boolean;
   eqPreset: EqPresetId;
   crossfadeSeconds: number;
+  audioQualityWifi: AudioQuality;
+  audioQualityMobile: AudioQuality;
+  skipSilence: boolean;
+  showStatsOnPlayer: boolean;
+  autoFetchLyrics: boolean;
+  lyricsSize: LyricsSize;
+  defaultHomeGenre: string;
+  autoCheckUpdates: boolean;
   autoplay: boolean;
   hapticsEnabled: boolean;
   showSourceBadge: boolean;

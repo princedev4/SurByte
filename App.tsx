@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PlayerProvider, usePlayer } from './src/context/PlayerContext';
 import { HomeScreen } from './src/screens/HomeScreen';
+import { ExploreScreen } from './src/screens/ExploreScreen';
 import { SearchScreen } from './src/screens/SearchScreen';
 import { LibraryScreen } from './src/screens/LibraryScreen';
 import { MiniPlayer } from './src/components/MiniPlayer';
@@ -25,6 +26,7 @@ const TABS: {
   activeIcon: keyof typeof Ionicons.glyphMap;
 }[] = [
   { id: 'home', label: 'Home', icon: 'home-outline', activeIcon: 'home' },
+  { id: 'explore', label: 'Explore', icon: 'compass-outline', activeIcon: 'compass' },
   { id: 'search', label: 'Search', icon: 'search-outline', activeIcon: 'search' },
   { id: 'library', label: 'Library', icon: 'library-outline', activeIcon: 'library' },
 ];
@@ -35,8 +37,31 @@ const SurByteShell: React.FC = () => {
   const [availableUpdate, setAvailableUpdate] = useState<UpdateInfo | null>(null);
   const [updateModalVisible, setUpdateModalVisible] = useState(false);
 
-  // Silently check GitHub Releases for a newer APK on startup
+  const {
+    currentTrack,
+    accentColor,
+    favorites,
+    playlists,
+    history,
+    recentSearches,
+    playlistSheetTrack,
+    playlistSheetVisible,
+    closePlaylistSheet,
+    createPlaylist,
+    addTrackToPlaylist,
+    removeTrackFromPlaylist,
+    settings,
+    settingsVisible,
+    closeSettings,
+    updateSettings,
+    resetSettings,
+    clearHistory,
+    clearRecentSearches,
+  } = usePlayer();
+
+  // Silently check GitHub Releases for a newer APK on startup (when enabled)
   useEffect(() => {
+    if (!settings.autoCheckUpdates) return;
     let active = true;
     const timer = setTimeout(() => {
       checkForAppUpdate()
@@ -52,41 +77,30 @@ const SurByteShell: React.FC = () => {
       active = false;
       clearTimeout(timer);
     };
-  }, []);
-  const {
-    currentTrack,
-    accentColor,
-    playlists,
-    playlistSheetTrack,
-    playlistSheetVisible,
-    closePlaylistSheet,
-    createPlaylist,
-    addTrackToPlaylist,
-    removeTrackFromPlaylist,
-    settings,
-    settingsVisible,
-    closeSettings,
-    updateSettings,
-    clearHistory,
-  } = usePlayer();
+  }, [settings.autoCheckUpdates]);
 
   const ambientTop = currentTrack?.palette.secondary ?? DEFAULT_PALETTE.secondary;
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, settings.amoledBlack && { backgroundColor: '#000000' }]}>
       <StatusBar style="light" />
 
       {/* Ambient artwork-driven background gradient */}
       <LinearGradient
-        colors={[ambientTop, '#0C0C14', COLORS.bg]}
+        colors={
+          settings.amoledBlack
+            ? ['#000000', '#000000', '#000000']
+            : [ambientTop, '#0C0C14', COLORS.bg]
+        }
         locations={[0, 0.34, 0.72]}
         style={StyleSheet.absoluteFill}
       />
-      <View style={styles.vignette} pointerEvents="none" />
+      {!settings.amoledBlack && <View style={styles.vignette} pointerEvents="none" />}
 
       {/* Active Tab Screen */}
       <View style={styles.screenArea}>
         {activeTab === 'home' && <HomeScreen />}
+        {activeTab === 'explore' && <ExploreScreen />}
         {activeTab === 'search' && <SearchScreen />}
         {activeTab === 'library' && <LibraryScreen />}
       </View>
@@ -150,9 +164,17 @@ const SurByteShell: React.FC = () => {
         visible={settingsVisible}
         settings={settings}
         accentColor={accentColor}
+        stats={{
+          favorites: favorites.length,
+          playlists: playlists.length,
+          history: history.length,
+          searches: recentSearches.length,
+        }}
         onClose={closeSettings}
         onUpdateSettings={updateSettings}
         onClearHistory={clearHistory}
+        onClearSearches={clearRecentSearches}
+        onResetSettings={resetSettings}
       />
       <UpdateModal
         visible={updateModalVisible}

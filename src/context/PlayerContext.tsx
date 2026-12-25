@@ -100,6 +100,7 @@ interface PlayerContextValue {
   clearRecentSearches: () => void;
   clearHistory: () => void;
   updateSettings: (patch: Partial<AppSettings>) => void;
+  resetSettings: () => void;
 }
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
@@ -356,8 +357,13 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   useEffect(() => {
-    loadLyricsForTrack(currentTrack);
-  }, [currentTrack?.id, loadLyricsForTrack]);
+    if (settings.autoFetchLyrics) {
+      loadLyricsForTrack(currentTrack);
+    } else {
+      setLyrics(EMPTY_LYRICS);
+      setLyricsLoading(false);
+    }
+  }, [currentTrack?.id, settings.autoFetchLyrics, loadLyricsForTrack]);
 
   // Core transport actions
   const playTrack = useCallback(
@@ -782,6 +788,16 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     [player]
   );
 
+  const resetSettings = useCallback(() => {
+    setSettings(DEFAULT_SETTINGS);
+    setPlaybackRateState(DEFAULT_SETTINGS.defaultSpeed);
+    try {
+      player.setPlaybackRate(DEFAULT_SETTINGS.defaultSpeed);
+    } catch {
+      // Ignore
+    }
+  }, [player]);
+
   const effectiveDuration =
     status.duration > 0 ? status.duration : currentTrack?.duration ?? 0;
 
@@ -857,6 +873,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     clearRecentSearches,
     clearHistory,
     updateSettings,
+    resetSettings,
   };
 
   return (

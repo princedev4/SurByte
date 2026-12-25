@@ -12,9 +12,20 @@ import {
   Text,
   View,
 } from 'react-native';
+import Slider from '@react-native-community/slider';
 import { Ionicons } from '@expo/vector-icons';
-import { AccentMode, AppSettings } from '../types/music';
-import { COLORS, FIXED_ACCENTS, SPEED_OPTIONS } from '../theme/tokens';
+import {
+  AccentMode,
+  AppSettings,
+  AudioQuality,
+  LyricsSize,
+} from '../types/music';
+import {
+  COLORS,
+  EQ_PRESETS,
+  FIXED_ACCENTS,
+  SPEED_OPTIONS,
+} from '../theme/tokens';
 import {
   CURRENT_APP_VERSION,
   UpdateInfo,
@@ -30,38 +41,57 @@ interface SettingsModalProps {
   visible: boolean;
   settings: AppSettings;
   accentColor: string;
+  stats: { favorites: number; playlists: number; history: number; searches: number };
   onClose: () => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onClearHistory: () => void;
+  onClearSearches: () => void;
+  onResetSettings: () => void;
 }
 
 const ACCENT_CHOICES: { id: AccentMode; label: string; swatch: string }[] = [
-  { id: 'dynamic', label: 'Dynamic Art', swatch: '#FF4F79' },
+  { id: 'dynamic', label: 'Dynamic Art', swatch: '#FF334B' },
+  { id: 'red', label: 'SurByte Red', swatch: FIXED_ACCENTS.red },
   { id: 'coral', label: 'Coral', swatch: FIXED_ACCENTS.coral },
   { id: 'violet', label: 'Violet', swatch: FIXED_ACCENTS.violet },
   { id: 'cyan', label: 'Cyan', swatch: FIXED_ACCENTS.cyan },
   { id: 'emerald', label: 'Emerald', swatch: FIXED_ACCENTS.emerald },
 ];
 
+const QUALITY_CHOICES: { id: AudioQuality; label: string }[] = [
+  { id: 'low', label: 'Saver' },
+  { id: 'balanced', label: 'Balanced' },
+  { id: 'high', label: 'High' },
+];
+
+const LYRICS_SIZE_CHOICES: { id: LyricsSize; label: string }[] = [
+  { id: 'sm', label: 'Small' },
+  { id: 'md', label: 'Medium' },
+  { id: 'lg', label: 'Large' },
+];
+
+const DEFAULT_HOME_GENRES = [
+  'All',
+  'Phonk',
+  'Hindi',
+  'Punjabi',
+  'Electronic',
+  'Hip-Hop/Rap',
+  'Pop',
+  'Lo-Fi',
+];
+
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   visible,
   settings,
   accentColor,
+  stats,
   onClose,
   onUpdateSettings,
   onClearHistory,
+  onClearSearches,
+  onResetSettings,
 }) => {
-  const confirmClearHistory = () => {
-    Alert.alert(
-      'Clear listening history?',
-      'Your favorites and playlists will stay safe.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Clear', style: 'destructive', onPress: onClearHistory },
-      ]
-    );
-  };
-
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
@@ -81,16 +111,67 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const openExternal = async (url: string, label: string) => {
     try {
-      const supported = await Linking.canOpenURL(url);
-      if (supported) {
-        await Linking.openURL(url);
-      } else {
-        Alert.alert('Unable to open link', `Could not open ${label} on this device.`);
-      }
+      await Linking.openURL(url);
     } catch {
       Alert.alert('Unable to open link', `Could not open ${label} right now.`);
     }
   };
+
+  const confirmClearHistory = () => {
+    Alert.alert(
+      'Clear listening history?',
+      'Your favorites and playlists will stay safe.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Clear', style: 'destructive', onPress: onClearHistory },
+      ]
+    );
+  };
+
+  const confirmClearSearches = () => {
+    Alert.alert('Clear recent searches?', 'All saved search terms will be removed.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Clear', style: 'destructive', onPress: onClearSearches },
+    ]);
+  };
+
+  const confirmReset = () => {
+    Alert.alert(
+      'Reset all settings?',
+      'Restores default theme, audio, lyrics, and update preferences. Your playlists & favorites stay safe.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Reset', style: 'destructive', onPress: onResetSettings },
+      ]
+    );
+  };
+
+  const ToggleRow: React.FC<{
+    icon: keyof typeof Ionicons.glyphMap;
+    title: string;
+    hint: string;
+    value: boolean;
+    onChange: (val: boolean) => void;
+    last?: boolean;
+  }> = ({ icon, title, hint, value, onChange, last }) => (
+    <>
+      <View style={styles.toggleRow}>
+        <View style={styles.rowIcon}>
+          <Ionicons name={icon} size={17} color={accentColor} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.rowTitle}>{title}</Text>
+          <Text style={styles.rowHint}>{hint}</Text>
+        </View>
+        <Switch
+          value={value}
+          onValueChange={onChange}
+          trackColor={{ true: accentColor, false: 'rgba(255,255,255,0.16)' }}
+        />
+      </View>
+      {!last && <View style={styles.divider} />}
+    </>
+  );
 
   return (
     <Modal
@@ -101,20 +182,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     >
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, settings.amoledBlack && { backgroundColor: '#000000' }]}>
           <View style={styles.handle} />
           <View style={styles.header}>
             <View>
-              <Text style={styles.title}>SurByte Settings</Text>
-              <Text style={styles.subtitle}>Personalize playback & theme</Text>
+              <Text style={styles.title}>Settings</Text>
+              <Text style={styles.subtitle}>Customize SurByte just the way you like</Text>
             </View>
-            <Pressable onPress={onClose} hitSlop={10}>
-              <Ionicons name="close" size={24} color={COLORS.textSecondary} />
+            <Pressable onPress={onClose} hitSlop={10} style={styles.closeBtn}>
+              <Ionicons name="close" size={22} color={COLORS.textSecondary} />
             </Pressable>
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
-            <Text style={styles.sectionLabel}>Theme Accent</Text>
+            {/* APPEARANCE */}
+            <Text style={styles.sectionLabel}>Appearance & Theme</Text>
             <View style={styles.chipRow}>
               {ACCENT_CHOICES.map((c) => {
                 const active = settings.accentMode === c.id;
@@ -124,7 +206,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onPress={() => onUpdateSettings({ accentMode: c.id })}
                     style={[
                       styles.accentChip,
-                      active && { borderColor: c.swatch, backgroundColor: 'rgba(255,255,255,0.1)' },
+                      active && { borderColor: c.swatch, backgroundColor: 'rgba(255,255,255,0.11)' },
                     ]}
                   >
                     <View style={[styles.swatchDot, { backgroundColor: c.swatch }]} />
@@ -134,117 +216,332 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               })}
             </View>
 
-            <Text style={styles.sectionLabel}>Default Playback Speed</Text>
-            <View style={styles.chipRow}>
-              {SPEED_OPTIONS.map((spd) => {
-                const active = settings.defaultSpeed === spd;
-                return (
-                  <Pressable
-                    key={spd}
-                    onPress={() => onUpdateSettings({ defaultSpeed: spd })}
-                    style={[
-                      styles.speedChip,
-                      active && { backgroundColor: accentColor, borderColor: accentColor },
-                    ]}
-                  >
-                    <Text
+            <View style={styles.card}>
+              <ToggleRow
+                icon="contrast-outline"
+                title="Pure Black (AMOLED)"
+                hint="True #000000 canvas for OLED screens"
+                value={settings.amoledBlack}
+                onChange={(v) => onUpdateSettings({ amoledBlack: v })}
+              />
+              <ToggleRow
+                icon="color-wand-outline"
+                title="Animated Motion Canvas"
+                hint="Breathing color glow behind album art"
+                value={settings.motionCanvas}
+                onChange={(v) => onUpdateSettings({ motionCanvas: v })}
+              />
+              <ToggleRow
+                icon="reorder-three-outline"
+                title="Compact Track Rows"
+                hint="Show more songs per screen"
+                value={settings.compactRows}
+                onChange={(v) => onUpdateSettings({ compactRows: v })}
+              />
+              <ToggleRow
+                icon="pricetag-outline"
+                title="HD Source Badges"
+                hint="Display quality badge on track rows"
+                value={settings.showSourceBadge}
+                onChange={(v) => onUpdateSettings({ showSourceBadge: v })}
+                last
+              />
+            </View>
+
+            {/* AUDIO & PLAYBACK */}
+            <Text style={styles.sectionLabel}>Audio & Playback</Text>
+            <View style={styles.cardPad}>
+              <View style={styles.inlineHeader}>
+                <Text style={styles.rowTitle}>Wi-Fi Streaming Quality</Text>
+                <Text style={[styles.inlineVal, { color: accentColor }]}>
+                  {settings.audioQualityWifi.toUpperCase()}
+                </Text>
+              </View>
+              <View style={styles.chipRow}>
+                {QUALITY_CHOICES.map((q) => {
+                  const active = settings.audioQualityWifi === q.id;
+                  return (
+                    <Pressable
+                      key={`wifi-${q.id}`}
+                      onPress={() => onUpdateSettings({ audioQualityWifi: q.id })}
                       style={[
-                        styles.speedText,
-                        active && { color: COLORS.black },
+                        styles.speedChip,
+                        active && { backgroundColor: accentColor, borderColor: accentColor },
                       ]}
                     >
-                      {spd}×
-                    </Text>
-                  </Pressable>
-                );
-              })}
+                      <Text style={[styles.speedText, active && { color: COLORS.black }]}>
+                        {q.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <View style={[styles.inlineHeader, { marginTop: 8 }]}>
+                <Text style={styles.rowTitle}>Mobile Data Quality</Text>
+                <Text style={[styles.inlineVal, { color: accentColor }]}>
+                  {settings.audioQualityMobile.toUpperCase()}
+                </Text>
+              </View>
+              <View style={styles.chipRow}>
+                {QUALITY_CHOICES.map((q) => {
+                  const active = settings.audioQualityMobile === q.id;
+                  return (
+                    <Pressable
+                      key={`mob-${q.id}`}
+                      onPress={() => onUpdateSettings({ audioQualityMobile: q.id })}
+                      style={[
+                        styles.speedChip,
+                        active && { backgroundColor: accentColor, borderColor: accentColor },
+                      ]}
+                    >
+                      <Text style={[styles.speedText, active && { color: COLORS.black }]}>
+                        {q.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <View style={[styles.inlineHeader, { marginTop: 10 }]}>
+                <Text style={styles.rowTitle}>Crossfade Duration</Text>
+                <Text style={[styles.inlineVal, { color: accentColor }]}>
+                  {settings.crossfadeSeconds > 0 ? `${settings.crossfadeSeconds}s` : 'Off'}
+                </Text>
+              </View>
+              <Slider
+                style={{ width: '100%', height: 28 }}
+                minimumValue={0}
+                maximumValue={12}
+                step={1}
+                value={settings.crossfadeSeconds}
+                minimumTrackTintColor={accentColor}
+                maximumTrackTintColor="rgba(255,255,255,0.2)"
+                thumbTintColor={COLORS.white}
+                onValueChange={(v) => onUpdateSettings({ crossfadeSeconds: Math.round(v) })}
+              />
+
+              <View style={[styles.inlineHeader, { marginTop: 6 }]}>
+                <Text style={styles.rowTitle}>Default Speed</Text>
+                <Text style={[styles.inlineVal, { color: accentColor }]}>
+                  {settings.defaultSpeed}×
+                </Text>
+              </View>
+              <View style={styles.chipRow}>
+                {SPEED_OPTIONS.map((spd) => {
+                  const active = settings.defaultSpeed === spd;
+                  return (
+                    <Pressable
+                      key={spd}
+                      onPress={() => onUpdateSettings({ defaultSpeed: spd })}
+                      style={[
+                        styles.speedChip,
+                        active && { backgroundColor: accentColor, borderColor: accentColor },
+                      ]}
+                    >
+                      <Text style={[styles.speedText, active && { color: COLORS.black }]}>
+                        {spd}×
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <View style={[styles.inlineHeader, { marginTop: 10 }]}>
+                <Text style={styles.rowTitle}>Equalizer Profile</Text>
+                <Text style={[styles.inlineVal, { color: accentColor }]}>
+                  {EQ_PRESETS.find((p) => p.id === settings.eqPreset)?.label ?? 'Flat'}
+                </Text>
+              </View>
+              <View style={styles.chipRow}>
+                {EQ_PRESETS.map((preset) => {
+                  const active = settings.eqPreset === preset.id;
+                  return (
+                    <Pressable
+                      key={preset.id}
+                      onPress={() => onUpdateSettings({ eqPreset: preset.id })}
+                      style={[
+                        styles.speedChip,
+                        active && { backgroundColor: accentColor, borderColor: accentColor },
+                      ]}
+                    >
+                      <Text style={[styles.speedText, active && { color: COLORS.black }]}>
+                        {preset.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
 
-            <Text style={styles.sectionLabel}>Playback & Interface</Text>
             <View style={styles.card}>
-              <View style={styles.toggleRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.rowTitle}>Autoplay Next Track</Text>
-                  <Text style={styles.rowHint}>Automatically continue queue</Text>
-                </View>
-                <Switch
-                  value={settings.autoplay}
-                  onValueChange={(v) => onUpdateSettings({ autoplay: v })}
-                  trackColor={{ true: accentColor, false: 'rgba(255,255,255,0.16)' }}
-                />
+              <ToggleRow
+                icon="play-skip-forward-outline"
+                title="Autoplay Next Track"
+                hint="Continue queue automatically"
+                value={settings.autoplay}
+                onChange={(v) => onUpdateSettings({ autoplay: v })}
+              />
+              <ToggleRow
+                icon="mic-outline"
+                title="Preserve Vocal Pitch"
+                hint="Natural pitch when changing speed"
+                value={settings.preservePitch}
+                onChange={(v) => onUpdateSettings({ preservePitch: v })}
+              />
+              <ToggleRow
+                icon="cut-outline"
+                title="Skip Silence (Preference)"
+                hint="Saved for upcoming native Media3 DSP build"
+                value={settings.skipSilence}
+                onChange={(v) => onUpdateSettings({ skipSilence: v })}
+              />
+              <ToggleRow
+                icon="stats-chart-outline"
+                title="Stats for Nerds"
+                hint="Show live codec & stream details in Audio panel"
+                value={settings.showStatsOnPlayer}
+                onChange={(v) => onUpdateSettings({ showStatsOnPlayer: v })}
+                last
+              />
+            </View>
+
+            {/* LYRICS & EXPERIENCE */}
+            <Text style={styles.sectionLabel}>Lyrics & Experience</Text>
+            <View style={styles.cardPad}>
+              <View style={styles.inlineHeader}>
+                <Text style={styles.rowTitle}>Lyrics Font Size</Text>
+                <Text style={[styles.inlineVal, { color: accentColor }]}>
+                  {settings.lyricsSize.toUpperCase()}
+                </Text>
               </View>
-              <View style={styles.divider} />
-              <View style={styles.toggleRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.rowTitle}>Preserve Vocal Pitch</Text>
-                  <Text style={styles.rowHint}>Keep pitch natural on speed change</Text>
-                </View>
-                <Switch
-                  value={settings.preservePitch}
-                  onValueChange={(v) => onUpdateSettings({ preservePitch: v })}
-                  trackColor={{ true: accentColor, false: 'rgba(255,255,255,0.16)' }}
-                />
-              </View>
-              <View style={styles.divider} />
-              <View style={styles.toggleRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.rowTitle}>Haptic Feedback</Text>
-                  <Text style={styles.rowHint}>Subtle vibration on player controls</Text>
-                </View>
-                <Switch
-                  value={settings.hapticsEnabled}
-                  onValueChange={(v) => onUpdateSettings({ hapticsEnabled: v })}
-                  trackColor={{ true: accentColor, false: 'rgba(255,255,255,0.16)' }}
-                />
-              </View>
-              <View style={styles.divider} />
-              <View style={styles.toggleRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.rowTitle}>Source Badges</Text>
-                  <Text style={styles.rowHint}>Show HD / LOCAL pill on track rows</Text>
-                </View>
-                <Switch
-                  value={settings.showSourceBadge}
-                  onValueChange={(v) => onUpdateSettings({ showSourceBadge: v })}
-                  trackColor={{ true: accentColor, false: 'rgba(255,255,255,0.16)' }}
-                />
+              <View style={styles.chipRow}>
+                {LYRICS_SIZE_CHOICES.map((sz) => {
+                  const active = settings.lyricsSize === sz.id;
+                  return (
+                    <Pressable
+                      key={sz.id}
+                      onPress={() => onUpdateSettings({ lyricsSize: sz.id })}
+                      style={[
+                        styles.speedChip,
+                        active && { backgroundColor: accentColor, borderColor: accentColor },
+                      ]}
+                    >
+                      <Text style={[styles.speedText, active && { color: COLORS.black }]}>
+                        {sz.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
             </View>
 
-            <Text style={styles.sectionLabel}>Data</Text>
-            <Pressable onPress={confirmClearHistory} style={styles.dangerBtn}>
-              <Ionicons name="trash-outline" size={18} color={COLORS.danger} />
-              <Text style={styles.dangerText}>Clear Recently Played History</Text>
-            </Pressable>
+            <View style={styles.card}>
+              <ToggleRow
+                icon="chatbox-ellipses-outline"
+                title="Auto-Fetch Synced Lyrics"
+                hint="Automatically load lyrics from LRCLIB"
+                value={settings.autoFetchLyrics}
+                onChange={(v) => onUpdateSettings({ autoFetchLyrics: v })}
+              />
+              <ToggleRow
+                icon="phone-portrait-outline"
+                title="Haptic Feedback"
+                hint="Tactile vibration on buttons"
+                value={settings.hapticsEnabled}
+                onChange={(v) => onUpdateSettings({ hapticsEnabled: v })}
+                last
+              />
+            </View>
 
+            {/* CONTENT */}
+            <Text style={styles.sectionLabel}>Content & Discovery</Text>
+            <View style={styles.cardPad}>
+              <View style={styles.inlineHeader}>
+                <Text style={styles.rowTitle}>Default Home Category</Text>
+                <Text style={[styles.inlineVal, { color: accentColor }]}>
+                  {settings.defaultHomeGenre}
+                </Text>
+              </View>
+              <View style={styles.chipRow}>
+                {DEFAULT_HOME_GENRES.map((g) => {
+                  const active = settings.defaultHomeGenre === g;
+                  return (
+                    <Pressable
+                      key={g}
+                      onPress={() => onUpdateSettings({ defaultHomeGenre: g })}
+                      style={[
+                        styles.speedChip,
+                        active && { backgroundColor: accentColor, borderColor: accentColor },
+                      ]}
+                    >
+                      <Text style={[styles.speedText, active && { color: COLORS.black }]}>
+                        {g}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* STORAGE & DATA */}
+            <Text style={styles.sectionLabel}>Storage & Library</Text>
+            <View style={styles.statsStrip}>
+              <View style={styles.statBox}>
+                <Text style={[styles.statNum, { color: accentColor }]}>{stats.favorites}</Text>
+                <Text style={styles.statLbl}>Favorites</Text>
+              </View>
+              <View style={styles.statBox}>
+                <Text style={[styles.statNum, { color: accentColor }]}>{stats.playlists}</Text>
+                <Text style={styles.statLbl}>Playlists</Text>
+              </View>
+              <View style={styles.statBox}>
+                <Text style={[styles.statNum, { color: accentColor }]}>{stats.history}</Text>
+                <Text style={styles.statLbl}>History</Text>
+              </View>
+            </View>
+
+            <View style={styles.actionStack}>
+              <Pressable onPress={confirmClearSearches} style={styles.actionBtn}>
+                <Ionicons name="search-outline" size={17} color={COLORS.textPrimary} />
+                <Text style={styles.actionBtnText}>
+                  Clear Recent Searches ({stats.searches})
+                </Text>
+              </Pressable>
+              <Pressable onPress={confirmClearHistory} style={styles.dangerBtn}>
+                <Ionicons name="trash-outline" size={17} color={COLORS.danger} />
+                <Text style={styles.dangerText}>Clear Recently Played History</Text>
+              </Pressable>
+              <Pressable onPress={confirmReset} style={styles.actionBtn}>
+                <Ionicons name="refresh-outline" size={17} color={COLORS.textSecondary} />
+                <Text style={styles.actionBtnText}>Reset All Settings to Default</Text>
+              </Pressable>
+            </View>
+
+            {/* APP UPDATES */}
             <Text style={styles.sectionLabel}>App Updates</Text>
             <View style={styles.updateCard}>
               <View style={styles.updateTopRow}>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={styles.rowTitle}>
-                    Installed: v{CURRENT_APP_VERSION}
-                  </Text>
+                  <Text style={styles.rowTitle}>Installed: v{CURRENT_APP_VERSION}</Text>
                   <Text style={styles.rowHint}>
                     {updateError
                       ? updateError
                       : updateInfo
                       ? updateInfo.hasUpdate
-                        ? `New version v${updateInfo.latestVersion} available${
+                        ? `New v${updateInfo.latestVersion} available${
                             formatBytes(updateInfo.apkSizeBytes)
                               ? ` (${formatBytes(updateInfo.apkSizeBytes)})`
                               : ''
                           }`
-                        : `You're on the latest version (v${updateInfo.latestVersion})`
-                      : 'Check GitHub Releases for the latest APK update'}
+                        : `Up to date (v${updateInfo.latestVersion})`
+                      : 'Check GitHub Releases for the latest APK'}
                   </Text>
                 </View>
                 <Pressable
                   onPress={handleCheckUpdate}
                   disabled={checkingUpdate}
-                  style={[
-                    styles.checkBtn,
-                    { borderColor: accentColor },
-                  ]}
+                  style={[styles.checkBtn, { borderColor: accentColor }]}
                 >
                   {checkingUpdate ? (
                     <ActivityIndicator size="small" color={accentColor} />
@@ -255,6 +552,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   )}
                 </Pressable>
               </View>
+
+              <View style={styles.divider} />
+              <ToggleRow
+                icon="cloud-download-outline"
+                title="Auto-Check on Startup"
+                hint="Notify when a new GitHub release is ready"
+                value={settings.autoCheckUpdates}
+                onChange={(v) => onUpdateSettings({ autoCheckUpdates: v })}
+                last
+              />
 
               {updateInfo?.hasUpdate && (
                 <Pressable
@@ -274,6 +581,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               )}
             </View>
 
+            {/* ABOUT & DEVELOPER (Echo Music style — GitHub & LinkedIn only) */}
             <Text style={styles.sectionLabel}>About & Developer</Text>
             <View style={styles.devCard}>
               <View style={styles.devHeader}>
@@ -335,16 +643,16 @@ const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.65)',
+    backgroundColor: 'rgba(0,0,0,0.68)',
   },
   sheet: {
-    backgroundColor: '#12121B',
+    backgroundColor: '#11111A',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
     paddingTop: 10,
-    paddingBottom: 30,
-    maxHeight: '86%',
+    paddingBottom: 28,
+    maxHeight: '90%',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.1)',
   },
@@ -360,30 +668,39 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 14,
+    marginBottom: 12,
   },
   title: {
     color: COLORS.textPrimary,
-    fontSize: 21,
-    fontWeight: '800',
-    letterSpacing: -0.3,
+    fontSize: 23,
+    fontWeight: '900',
+    letterSpacing: -0.4,
   },
   subtitle: {
     color: COLORS.textMuted,
     fontSize: 12,
     marginTop: 2,
   },
+  closeBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   body: {
-    gap: 12,
-    paddingBottom: 24,
+    gap: 10,
+    paddingBottom: 28,
   },
   sectionLabel: {
     color: COLORS.textSecondary,
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.6,
+    fontSize: 11.5,
+    fontWeight: '800',
+    letterSpacing: 0.7,
     textTransform: 'uppercase',
-    marginTop: 8,
+    marginTop: 10,
+    marginLeft: 2,
   },
   chipRow: {
     flexDirection: 'row',
@@ -412,8 +729,8 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   speedChip: {
-    paddingHorizontal: 13,
-    paddingVertical: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 6.5,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.12)',
@@ -421,7 +738,7 @@ const styles = StyleSheet.create({
   },
   speedText: {
     color: COLORS.textPrimary,
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '700',
   },
   card: {
@@ -429,13 +746,38 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
-    paddingHorizontal: 14,
+    paddingHorizontal: 13,
+  },
+  cardPad: {
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+    padding: 14,
+    gap: 8,
+  },
+  inlineHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  inlineVal: {
+    fontSize: 12,
+    fontWeight: '800',
   },
   toggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 12,
-    gap: 12,
+    paddingVertical: 11,
+    gap: 11,
+  },
+  rowIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   divider: {
     height: 1,
@@ -443,20 +785,62 @@ const styles = StyleSheet.create({
   },
   rowTitle: {
     color: COLORS.textPrimary,
-    fontSize: 14.5,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '700',
   },
   rowHint: {
     color: COLORS.textMuted,
-    fontSize: 12,
-    marginTop: 2,
+    fontSize: 11.5,
+    marginTop: 1.5,
+  },
+  statsStrip: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  statBox: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+    alignItems: 'center',
+    gap: 2,
+  },
+  statNum: {
+    fontSize: 19,
+    fontWeight: '900',
+  },
+  statLbl: {
+    color: COLORS.textMuted,
+    fontSize: 11.5,
+    fontWeight: '600',
+  },
+  actionStack: {
+    gap: 8,
+  },
+  actionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.09)',
+  },
+  actionBtnText: {
+    color: COLORS.textPrimary,
+    fontSize: 13.5,
+    fontWeight: '700',
   },
   dangerBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    paddingVertical: 13,
+    paddingVertical: 12,
     borderRadius: 14,
     backgroundColor: 'rgba(255,92,108,0.12)',
     borderWidth: 1,
@@ -464,16 +848,8 @@ const styles = StyleSheet.create({
   },
   dangerText: {
     color: COLORS.danger,
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '700',
-  },
-  devCard: {
-    padding: 15,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.09)',
-    gap: 10,
   },
   updateCard: {
     padding: 14,
@@ -481,7 +857,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.05)',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.09)',
-    gap: 10,
+    gap: 8,
   },
   updateTopRow: {
     flexDirection: 'row',
@@ -514,6 +890,14 @@ const styles = StyleSheet.create({
     color: COLORS.black,
     fontSize: 13.5,
     fontWeight: '800',
+  },
+  devCard: {
+    padding: 15,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.09)',
+    gap: 10,
   },
   devHeader: {
     flexDirection: 'row',

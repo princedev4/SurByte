@@ -34,7 +34,7 @@ export const HomeScreen: React.FC = () => {
     openSettings,
   } = usePlayer();
 
-  const [selectedGenre, setSelectedGenre] = useState<string>('All');
+  const [selectedGenre, setSelectedGenre] = useState<string>(settings.defaultHomeGenre || 'All');
   const [tracks, setTracks] = useState<Track[]>([]);
   const [phonkTracks, setPhonkTracks] = useState<Track[]>([]);
   const [hindiTracks, setHindiTracks] = useState<Track[]>([]);
@@ -361,6 +361,7 @@ export const HomeScreen: React.FC = () => {
                 isFavorite={isFavorite(item.id)}
                 accentColor={accentColor}
                 showSourceBadge={settings.showSourceBadge}
+                compact={settings.compactRows}
                 onPress={() => playTrack(item, tracks)}
                 onToggleFavorite={() => toggleFavorite(item)}
                 onMore={() => openPlaylistSheet(item)}
