@@ -90,7 +90,7 @@
 
 <p>Official builds and source releases are published <strong>only</strong> on this GitHub repository:</p>
 
-[![Download SurByte APK](https://img.shields.io/badge/Download%20APK-SurByte%20v1.3.1-ff334b?style=for-the-badge&logo=android&labelColor=0d1117)](https://github.com/princedev4/SurByte/releases/download/v1.3.1/SurByte-v1.3.1.apk)
+[![Download SurByte APK](https://img.shields.io/badge/Download%20APK-SurByte%20v1.3.2-ff334b?style=for-the-badge&logo=android&labelColor=0d1117)](https://github.com/princedev4/SurByte/releases/download/v1.3.2/SurByte-v1.3.2.apk)
 
 <br/>
 
@@ -130,7 +130,7 @@ npx expo start --web
 - [x] Persistent favorites, playlists, history, and search
 - [x] Dedicated **Explore** tab (This Week / Month / All-Time charts, Moods & Vibes, Genres, Play All / Shuffle)
 - [x] Full BitChord-style **Settings** (AMOLED pure black, Wi-Fi/Mobile quality prefs, Crossfade, EQ, Lyrics size, Compact rows, Stats toggle, Reset, Library stats)
-- [x] Signed/installable Android APK releases via GitHub Actions & GitHub Releases (`SurByte-v1.3.1.apk`)
+- [x] Signed/installable Android APK releases via GitHub Actions & GitHub Releases (`SurByte-v1.3.2.apk`)
 - [ ] Hardware 5-band DSP Equalizer & bit-perfect USB DAC output (native Kotlin Media3 module)
 - [x] In-app GitHub Releases auto-updater (check & direct APK download right inside **SurByte**)
 - [ ] Dedicated Desktop build (Electron / Tauri)

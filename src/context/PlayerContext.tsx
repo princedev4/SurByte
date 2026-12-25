@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { Platform } from 'react-native';
 import {
   setAudioModeAsync,
   setIsAudioActiveAsync,
@@ -30,6 +31,15 @@ const EMPTY_LYRICS: LyricsResult = {
   plain: null,
   source: 'none',
 };
+
+// Gentle headroom on Android avoids 0 dBFS clipping/crackling ("phata hua")
+// on heavily mastered Phonk/Trap tracks while keeping volume strong & clean.
+const OUTPUT_HEADROOM = Platform.OS === 'android' ? 0.86 : 1.0;
+
+function toOutputVolume(sliderVol: number, isMuted: boolean): number {
+  if (isMuted) return 0;
+  return Math.max(0, Math.min(1, sliderVol)) * OUTPUT_HEADROOM;
+}
 
 interface PlayerContextValue {
   currentTrack: Track | null;
@@ -108,7 +118,11 @@ const PlayerContext = createContext<PlayerContextValue | null>(null);
 export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
-  const player = useAudioPlayer(null, { updateInterval: 250 });
+  const player = useAudioPlayer(null, {
+    updateInterval: 450,
+    keepAudioSessionActive: true,
+    preferredForwardBufferDuration: 20,
+  });
   const status = useAudioPlayerStatus(player);
 
   const [queue, setQueue] = useState<Track[]>([]);
@@ -229,11 +243,14 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
 
   useEffect(() => {
     try {
-      player.shouldCorrectPitch = settings.preservePitch;
+      // Only engage Sonic pitch-correction DSP when speed differs from 1.0x
+      // to keep normal 1.0x audio crystal-clear without distortion/crackling.
+      const rateChanged = Math.abs(playbackRate - 1.0) > 0.01;
+      player.shouldCorrectPitch = rateChanged ? settings.preservePitch : false;
     } catch {
       // Ignore
     }
-  }, [settings.preservePitch, player]);
+  }, [settings.preservePitch, playbackRate, player]);
 
   // Track surface error from native player
   useEffect(() => {
@@ -259,20 +276,21 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   const runFadeIn = useCallback(
     (targetVol: number, seconds: number) => {
       clearFade();
-      if (seconds <= 0 || muted || targetVol <= 0) {
+      const outTarget = toOutputVolume(targetVol, muted);
+      if (seconds <= 0 || muted || outTarget <= 0) {
         try {
           player.muted = muted;
-          player.volume = muted ? 0 : targetVol;
+          player.volume = outTarget;
         } catch {
           // Ignore
         }
         return;
       }
-      const steps = Math.max(8, Math.round(seconds * 10));
+      const steps = Math.max(8, Math.round(seconds * 5));
       let step = 0;
       try {
         player.muted = false;
-        player.volume = 0.04 * targetVol;
+        player.volume = 0.08 * outTarget;
       } catch {
         return;
       }
@@ -280,7 +298,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
         step += 1;
         const ratio = Math.min(1, step / steps);
         try {
-          player.volume = targetVol * ratio;
+          player.volume = outTarget * ratio;
         } catch {
           clearFade();
           return;
@@ -288,7 +306,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
         if (step >= steps) {
           clearFade();
         }
-      }, 100);
+      }, 200);
     },
     [player, muted, clearFade]
   );
@@ -307,10 +325,12 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
         setIsAudioActiveAsync(true).catch(() => undefined);
         player.replace({ uri: track.streamUrl });
         const fadeSec = settings.crossfadeSeconds > 0 ? Math.min(settings.crossfadeSeconds, 4) : 0;
+        const outVol = toOutputVolume(volume, muted);
         player.muted = muted;
-        player.volume = muted ? 0 : fadeSec > 0 ? 0.05 * volume : volume;
-        player.shouldCorrectPitch = settings.preservePitch;
-        if (Math.abs(playbackRate - 1.0) > 0.01) {
+        player.volume = muted ? 0 : fadeSec > 0 ? 0.08 * outVol : outVol;
+        const rateChanged = Math.abs(playbackRate - 1.0) > 0.01;
+        player.shouldCorrectPitch = rateChanged ? settings.preservePitch : false;
+        if (rateChanged) {
           player.setPlaybackRate(playbackRate);
         }
         player.loop = repeatMode === 'one';
@@ -457,7 +477,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     if (remaining > 0 && remaining <= fadeSec) {
       const ratio = Math.max(0.05, remaining / fadeSec);
       try {
-        player.volume = volume * ratio;
+        player.volume = toOutputVolume(volume, muted) * ratio;
       } catch {
         // Ignore
       }
@@ -520,7 +540,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       } else {
         setIsAudioActiveAsync(true).catch(() => undefined);
         player.muted = muted;
-        player.volume = muted ? 0 : volume;
+        player.volume = toOutputVolume(volume, muted);
         if (status.didJustFinish && status.duration > 0) {
           player.seekTo(0).catch(() => undefined);
         }
@@ -558,12 +578,14 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       haptic(Haptics.ImpactFeedbackStyle.Light);
       setPlaybackRateState(rate);
       try {
+        const rateChanged = Math.abs(rate - 1.0) > 0.01;
+        player.shouldCorrectPitch = rateChanged ? settings.preservePitch : false;
         player.setPlaybackRate(rate);
       } catch {
         // Applied on next load
       }
     },
-    [player, haptic]
+    [player, settings.preservePitch, haptic]
   );
 
   const setVolume = useCallback(
@@ -574,7 +596,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       setMuted(shouldMute);
       try {
         player.muted = shouldMute;
-        player.volume = clamped;
+        player.volume = toOutputVolume(clamped, shouldMute);
       } catch {
         // Applied on next load
       }
@@ -592,7 +614,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       }
       try {
         player.muted = nextMuted;
-        player.volume = nextMuted ? 0 : restoreVol;
+        player.volume = toOutputVolume(restoreVol, nextMuted);
       } catch {
         // Applied on next load
       }
@@ -806,7 +828,11 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     queue,
     currentIndex,
     isPlaying: status.playing,
-    isLoading: Boolean(currentTrack) && (!status.isLoaded || status.isBuffering),
+    isLoading:
+      Boolean(currentTrack) &&
+      !status.playing &&
+      !playbackError &&
+      !status.isLoaded,
     isLoaded: Boolean(status.isLoaded),
     isBuffering: Boolean(status.isBuffering),
     position: status.currentTime ?? 0,
