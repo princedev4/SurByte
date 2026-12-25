@@ -2,7 +2,7 @@
 
 <br/>
 
-<img src="assets/logo.png" alt="SurByte app icon" width="160" />
+<img src="assets/logo.png?v=1.2.0" alt="SurByte app icon" width="160" />
 
 # SurByte
 
@@ -30,7 +30,7 @@
 
 <div align="center">
 
-<img src="assets/surbyte-banner.svg" alt="SurByte banner" width="100%" />
+<img src="assets/surbyte-banner.svg?v=1.2.0" alt="SurByte banner" width="100%" />
 
 <h1><a id="features"></a>Features</h1>
 
