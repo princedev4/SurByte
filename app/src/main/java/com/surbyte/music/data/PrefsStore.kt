@@ -104,6 +104,8 @@ class PrefsStore(context: Context) {
             lyricsFontSize = o.optString("lyricsFontSize", "md"),
             autoCheckUpdates = o.optBoolean("autoCheckUpdates", true),
             showStats = o.optBoolean("showStats", true),
+            resumeOnLaunch = o.optBoolean("resumeOnLaunch", true),
+            analyticsOptIn = o.optBoolean("analyticsOptIn", false),
             defaultHomeGenre = o.optString("defaultHomeGenre", "All"),
             listenBrainzToken = o.optString("listenBrainzToken", ""),
         )
@@ -125,8 +127,61 @@ class PrefsStore(context: Context) {
             .put("lyricsFontSize", s.lyricsFontSize)
             .put("autoCheckUpdates", s.autoCheckUpdates)
             .put("showStats", s.showStats)
+            .put("resumeOnLaunch", s.resumeOnLaunch)
+            .put("analyticsOptIn", s.analyticsOptIn)
             .put("defaultHomeGenre", s.defaultHomeGenre)
             .put("listenBrainzToken", s.listenBrainzToken)
         prefs.edit().putString("settings", o.toString()).apply()
     }
+
+    // Persistent playback queue & last position (Resume on app launch)
+    fun saveLastQueue(queue: List<Track>, index: Int, positionMs: Long) {
+        saveTracks("last_queue", queue.take(60))
+        prefs.edit()
+            .putInt("last_index", index)
+            .putLong("last_pos_ms", positionMs.coerceAtLeast(0L))
+            .apply()
+    }
+
+    fun loadLastQueue(): Triple<List<Track>, Int, Long> =
+        Triple(
+            loadTracks("last_queue"),
+            prefs.getInt("last_index", -1),
+            prefs.getLong("last_pos_ms", 0L),
+        )
+
+    // Play counts for Most Played & SurByte Replay
+    fun savePlayCounts(counts: Map<String, Int>) {
+        val o = JSONObject()
+        counts.forEach { (k, v) -> o.put(k, v) }
+        prefs.edit().putString("play_counts", o.toString()).apply()
+    }
+
+    fun loadPlayCounts(): Map<String, Int> = runCatching {
+        val raw = prefs.getString("play_counts", null) ?: return emptyMap()
+        val o = JSONObject(raw)
+        val map = LinkedHashMap<String, Int>()
+        o.keys().forEach { k -> map[k] = o.optInt(k, 0) }
+        map
+    }.getOrDefault(emptyMap())
+
+    // JSON Backup & Restore for playlists, favorites & settings
+    fun exportBackupJson(): String = JSONObject()
+        .put("version", 1)
+        .put("favorites", prefs.getString("favorites", "[]"))
+        .put("playlists", prefs.getString("playlists", "[]"))
+        .put("settings", prefs.getString("settings", "{}"))
+        .put("play_counts", prefs.getString("play_counts", "{}"))
+        .toString(2)
+
+    fun importBackupJson(json: String): Boolean = runCatching {
+        val o = JSONObject(json)
+        val editor = prefs.edit()
+        if (o.has("favorites")) editor.putString("favorites", o.getString("favorites"))
+        if (o.has("playlists")) editor.putString("playlists", o.getString("playlists"))
+        if (o.has("settings")) editor.putString("settings", o.getString("settings"))
+        if (o.has("play_counts")) editor.putString("play_counts", o.getString("play_counts"))
+        editor.apply()
+        true
+    }.getOrDefault(false)
 }

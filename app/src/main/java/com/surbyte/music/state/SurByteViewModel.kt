@@ -27,6 +27,7 @@ import com.surbyte.music.model.HomeShelves
 import com.surbyte.music.model.LyricsResult
 import com.surbyte.music.model.Playlist
 import com.surbyte.music.model.RepeatMode
+import com.surbyte.music.model.ReplayStats
 import com.surbyte.music.model.Track
 import com.surbyte.music.model.UpdateInfo
 import kotlinx.coroutines.Job
@@ -80,6 +81,7 @@ data class UiState(
     val favorites: List<Track> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
     val history: List<Track> = emptyList(),
+    val playCounts: Map<String, Int> = emptyMap(),
     val recentSearches: List<String> = emptyList(),
     val settings: AppSettings = AppSettings(),
 
@@ -102,6 +104,37 @@ data class UiState(
         } else {
             Color(AccentMode.fromId(settings.accentMode).hex)
         }
+
+    val mostPlayed: List<Track>
+        get() = (history + favorites)
+            .distinctBy { it.id }
+            .filter { (playCounts[it.id] ?: 0) > 0 }
+            .sortedByDescending { playCounts[it.id] ?: 0 }
+
+    val replayStats: ReplayStats
+        get() {
+            val all = (history + favorites).distinctBy { it.id }
+            val topTrack = all.maxByOrNull { playCounts[it.id] ?: 0 }
+                ?.takeIf { (playCounts[it.id] ?: 0) > 0 }
+            val artistScores = mutableMapOf<String, Int>()
+            val genreScores = mutableMapOf<String, Int>()
+            all.forEach { t ->
+                val c = playCounts[t.id] ?: 0
+                if (c > 0) {
+                    artistScores[t.artist] = (artistScores[t.artist] ?: 0) + c
+                    if (t.genre.isNotBlank()) {
+                        genreScores[t.genre] = (genreScores[t.genre] ?: 0) + c
+                    }
+                }
+            }
+            return ReplayStats(
+                totalPlays = playCounts.values.sum(),
+                topTrack = topTrack,
+                topArtist = artistScores.maxByOrNull { it.value }?.key.orEmpty(),
+                topGenre = genreScores.maxByOrNull { it.value }?.key.orEmpty(),
+                playCounts = playCounts,
+            )
+        }
 }
 
 class SurByteViewModel(application: Application) : AndroidViewModel(application) {
@@ -114,6 +147,7 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
             favorites = store.loadFavorites(),
             playlists = store.loadPlaylists(),
             history = store.loadHistory(),
+            playCounts = store.loadPlayCounts(),
             recentSearches = store.loadRecentSearches(),
             settings = initialSettings,
         )
@@ -148,6 +182,22 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
                 controller = ctrl
                 ctrl.volume = _state.value.volume
                 ctrl.addListener(playerListener)
+                // Restore last played queue & position when enabled (never auto-blasts audio)
+                if (_state.value.settings.resumeOnLaunch && _state.value.queue.isEmpty()) {
+                    val (savedQ, savedIdx, savedPos) = store.loadLastQueue()
+                    if (savedQ.isNotEmpty() && savedIdx in savedQ.indices) {
+                        _state.update {
+                            it.copy(
+                                queue = savedQ,
+                                currentIndex = savedIdx,
+                                positionMs = savedPos,
+                                durationMs = savedQ[savedIdx].durationSec * 1000L,
+                            )
+                        }
+                        ctrl.setMediaItems(savedQ.map { it.toMediaItem() }, savedIdx, savedPos)
+                        ctrl.prepare()
+                    }
+                }
                 startPositionTicker()
             }.onFailure { e ->
                 _state.update { it.copy(playbackError = e.message) }
@@ -210,6 +260,7 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
     private fun startPositionTicker() {
         tickerJob?.cancel()
         tickerJob = viewModelScope.launch {
+            var tickCount = 0
             while (true) {
                 val ctrl = controller
                 if (ctrl != null) {
@@ -221,6 +272,11 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
                             durationMs = dur,
                             isPlaying = ctrl.isPlaying,
                         )
+                    }
+                    // Periodically persist playback position every 5s
+                    tickCount += 1
+                    if (tickCount % 10 == 0 && _state.value.queue.isNotEmpty()) {
+                        store.saveLastQueue(_state.value.queue, _state.value.currentIndex, pos)
                     }
                     // Submit ListenBrainz scrobble after 35s of listening
                     val t = _state.value.currentTrack
@@ -426,6 +482,55 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun playNextInQueue(track: Track) {
+        val ctrl = controller
+        val q = _state.value.queue
+        if (q.isEmpty() || ctrl == null) {
+            playTrack(track, listOf(track))
+            return
+        }
+        val insertIdx = (_state.value.currentIndex + 1).coerceIn(0, q.size)
+        val updated = q.toMutableList().apply { add(insertIdx, track) }
+        _state.update { it.copy(queue = updated) }
+        ctrl.addMediaItem(insertIdx, track.toMediaItem())
+        store.saveLastQueue(updated, _state.value.currentIndex, _state.value.positionMs)
+    }
+
+    fun removeFromQueue(index: Int) {
+        val q = _state.value.queue
+        if (index == _state.value.currentIndex || index !in q.indices) return
+        val updated = q.toMutableList().apply { removeAt(index) }
+        val newCur = if (index < _state.value.currentIndex) (_state.value.currentIndex - 1).coerceAtLeast(0) else _state.value.currentIndex
+        _state.update { it.copy(queue = updated, currentIndex = newCur) }
+        controller?.removeMediaItem(index)
+        store.saveLastQueue(updated, newCur, _state.value.positionMs)
+    }
+
+    fun moveInQueue(from: Int, to: Int) {
+        val q = _state.value.queue
+        if (from == to || from !in q.indices || to !in q.indices) return
+        val activeId = _state.value.currentTrack?.id
+        val updated = q.toMutableList()
+        val item = updated.removeAt(from)
+        updated.add(to, item)
+        val newCur = activeId?.let { id -> updated.indexOfFirst { it.id == id } } ?: _state.value.currentIndex
+        _state.update { it.copy(queue = updated, currentIndex = newCur.coerceAtLeast(0)) }
+        controller?.moveMediaItem(from, to)
+        store.saveLastQueue(updated, newCur.coerceAtLeast(0), _state.value.positionMs)
+    }
+
+    fun clearUpcomingQueue() {
+        val cur = _state.value.currentTrack ?: return
+        val curIdx = _state.value.currentIndex
+        val ctrl = controller
+        if (ctrl != null && ctrl.mediaItemCount > curIdx + 1) {
+            ctrl.removeMediaItems(curIdx + 1, ctrl.mediaItemCount)
+        }
+        val kept = _state.value.queue.take(curIdx + 1).ifEmpty { listOf(cur) }
+        _state.update { it.copy(queue = kept) }
+        store.saveLastQueue(kept, curIdx.coerceAtLeast(0), _state.value.positionMs)
+    }
+
     fun toggleShuffle() {
         val next = !_state.value.shuffle
         _state.update { it.copy(shuffle = next) }
@@ -491,13 +596,19 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
 
     private fun recordHistory(track: Track) {
         val next = (listOf(track) + _state.value.history.filterNot { it.id == track.id }).take(40)
-        _state.update { it.copy(history = next) }
+        val nextCounts = _state.value.playCounts.toMutableMap().apply {
+            this[track.id] = (this[track.id] ?: 0) + 1
+        }
+        _state.update { it.copy(history = next, playCounts = nextCounts) }
         store.saveHistory(next)
+        store.savePlayCounts(nextCounts)
+        store.saveLastQueue(_state.value.queue, _state.value.currentIndex, _state.value.positionMs)
     }
 
     fun clearHistory() {
-        _state.update { it.copy(history = emptyList()) }
+        _state.update { it.copy(history = emptyList(), playCounts = emptyMap()) }
         store.saveHistory(emptyList())
+        store.savePlayCounts(emptyMap())
     }
 
     fun isFavorite(id: String): Boolean = _state.value.favorites.any { it.id == id }
@@ -522,6 +633,14 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
             tracks = if (initialTrack != null) listOf(initialTrack) else emptyList(),
         )
         val next = listOf(pl) + _state.value.playlists
+        _state.update { it.copy(playlists = next) }
+        store.savePlaylists(next)
+    }
+
+    fun renamePlaylist(id: String, newName: String) {
+        val clean = newName.trim()
+        if (clean.isEmpty()) return
+        val next = _state.value.playlists.map { if (it.id == id) it.copy(name = clean) else it }
         _state.update { it.copy(playlists = next) }
         store.savePlaylists(next)
     }
@@ -559,12 +678,38 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
         val next = transform(_state.value.settings)
         _state.update { it.copy(settings = next) }
         store.saveSettings(next)
+        SurBytePlaybackService.playerRef?.skipSilenceEnabled = next.skipSilence
         SurBytePlaybackService.fxController?.apply(
             eqEnabled = next.eqEnabled,
             preset = EqPreset.fromId(next.eqPreset),
             bassStrength = next.bassBoostStrength,
             virtualizerStrength = next.virtualizerStrength,
         )
+    }
+
+    fun exportBackupJson(): String = store.exportBackupJson()
+
+    fun importBackupJson(json: String): Boolean {
+        val ok = store.importBackupJson(json)
+        if (ok) {
+            val s = store.loadSettings()
+            _state.update {
+                it.copy(
+                    favorites = store.loadFavorites(),
+                    playlists = store.loadPlaylists(),
+                    playCounts = store.loadPlayCounts(),
+                    settings = s,
+                )
+            }
+            SurBytePlaybackService.playerRef?.skipSilenceEnabled = s.skipSilence
+            SurBytePlaybackService.fxController?.apply(
+                eqEnabled = s.eqEnabled,
+                preset = EqPreset.fromId(s.eqPreset),
+                bassStrength = s.bassBoostStrength,
+                virtualizerStrength = s.virtualizerStrength,
+            )
+        }
+        return ok
     }
 
     fun resetSettings() {

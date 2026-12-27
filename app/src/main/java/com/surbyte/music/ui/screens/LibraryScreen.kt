@@ -16,18 +16,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -52,14 +61,26 @@ fun LibraryScreen(
     onPlay: (Track, List<Track>) -> Unit,
     onToggleFav: (Track) -> Unit,
     onOpenPlaylistSheet: (Track?) -> Unit,
+    onRenamePlaylist: (String, String) -> Unit,
     onDeletePlaylist: (String) -> Unit,
     onRemoveFromPlaylist: (String, Track) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     var tab by remember { mutableStateOf("favorites") }
+    var sortBy by remember { mutableStateOf("default") } // default | title | artist | duration
     var selectedPlaylistId by remember { mutableStateOf<String?>(null) }
+    var renameTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+
     val activePlaylist = selectedPlaylistId?.let { id -> state.playlists.firstOrNull { it.id == id } }
     val accent = state.accentColor
+    val replay = state.replayStats
+
+    fun applySort(list: List<Track>): List<Track> = when (sortBy) {
+        "title" -> list.sortedBy { it.title.lowercase() }
+        "artist" -> list.sortedBy { it.artist.lowercase() }
+        "duration" -> list.sortedByDescending { it.durationSec }
+        else -> list
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -93,12 +114,56 @@ fun LibraryScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    "favorites" to "Favorites (${state.favorites.size})",
-                    "playlists" to "Playlists (${state.playlists.size})",
-                    "history" to "History (${state.history.size})",
-                ).forEach { (id, label) ->
+
+            // SurByte Replay Recap Card
+            if (replay.totalPlays > 0) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 14.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(accent.copy(alpha = 0.42f), Color(0xFF1A1428), Color(0xFF111119))
+                            )
+                        )
+                        .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(20.dp))
+                        .padding(14.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                            Text("SURBYTE REPLAY", color = accent, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                        }
+                        Text(
+                            "${replay.totalPlays} total plays" +
+                                if (replay.topArtist.isNotBlank()) " • Top: ${replay.topArtist}" else "",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                        replay.topTrack?.let { top ->
+                            Text(
+                                "Most replayed: ${top.title}" +
+                                    if (replay.topGenre.isNotBlank()) " (${replay.topGenre})" else "",
+                                color = SurByteColors.TextSecondary,
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Tabs
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(
+                    listOf(
+                        "favorites" to "Favorites (${state.favorites.size})",
+                        "playlists" to "Playlists (${state.playlists.size})",
+                        "mostplayed" to "Most Played (${state.mostPlayed.size})",
+                        "history" to "History (${state.history.size})",
+                    )
+                ) { (id, label) ->
                     val active = tab == id
                     Box(
                         modifier = Modifier
@@ -114,12 +179,33 @@ fun LibraryScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
+
+            // Sort pills (for track lists)
+            if (tab != "playlists" || activePlaylist != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+                    Text("Sort:", color = SurByteColors.TextMuted, fontSize = 11.5.sp, modifier = Modifier.align(Alignment.CenterVertically))
+                    listOf("default" to "Default", "title" to "Title", "artist" to "Artist", "duration" to "Duration").forEach { (id, lbl) ->
+                        val active = sortBy == id
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (active) Color(0x28FFFFFF) else Color(0x0EFFFFFF))
+                                .border(1.dp, if (active) accent else Color.Transparent, CircleShape)
+                                .clickable { sortBy = id }
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Text(lbl, color = if (active) accent else SurByteColors.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
         }
 
         when {
             tab == "favorites" -> {
-                if (state.favorites.isEmpty()) {
+                val sorted = applySort(state.favorites)
+                if (sorted.isEmpty()) {
                     item {
                         Text("Tap the heart icon on any song to save it here.", color = SurByteColors.TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(vertical = 36.dp))
                     }
@@ -130,7 +216,7 @@ fun LibraryScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(accent)
-                                .clickable { onPlay(state.favorites.first(), state.favorites) }
+                                .clickable { onPlay(sorted.first(), sorted) }
                                 .padding(vertical = 12.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
@@ -141,7 +227,7 @@ fun LibraryScreen(
                         }
                         Spacer(Modifier.height(10.dp))
                     }
-                    items(state.favorites, key = { "fav-${it.id}" }) { track ->
+                    items(sorted, key = { "fav-${it.id}" }) { track ->
                         TrackRow(
                             track = track,
                             isActive = state.currentTrack?.id == track.id,
@@ -149,7 +235,30 @@ fun LibraryScreen(
                             isFavorite = true,
                             accent = accent,
                             compact = state.settings.compactRows,
-                            onClick = { onPlay(track, state.favorites) },
+                            onClick = { onPlay(track, sorted) },
+                            onToggleFavorite = { onToggleFav(track) },
+                            onMore = { onOpenPlaylistSheet(track) },
+                        )
+                    }
+                }
+            }
+
+            tab == "mostplayed" -> {
+                val sorted = applySort(state.mostPlayed)
+                if (sorted.isEmpty()) {
+                    item {
+                        Text("Play songs to build your Most Played ranking.", color = SurByteColors.TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(vertical = 36.dp))
+                    }
+                } else {
+                    items(sorted, key = { "mp-${it.id}" }) { track ->
+                        TrackRow(
+                            track = track,
+                            isActive = state.currentTrack?.id == track.id,
+                            isPlaying = state.currentTrack?.id == track.id && state.isPlaying,
+                            isFavorite = state.favorites.any { it.id == track.id },
+                            accent = accent,
+                            compact = state.settings.compactRows,
+                            onClick = { onPlay(track, sorted) },
                             onToggleFavorite = { onToggleFav(track) },
                             onMore = { onOpenPlaylistSheet(track) },
                         )
@@ -158,21 +267,25 @@ fun LibraryScreen(
             }
 
             tab == "playlists" && activePlaylist != null -> {
+                val sorted = applySort(activePlaylist.tracks)
                 item {
                     Row(
-                        modifier = Modifier
-                            .clickable { selectedPlaylistId = null }
-                            .padding(bottom = 12.dp),
+                        modifier = Modifier.clickable { selectedPlaylistId = null }.padding(bottom = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
                         Text("All Playlists", color = accent, fontWeight = FontWeight.Bold)
                     }
-                    Text(activePlaylist.name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(activePlaylist.name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { renameTarget = activePlaylist.id to activePlaylist.name }) {
+                            Icon(Icons.Filled.Edit, contentDescription = "Rename", tint = accent)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
                 }
-                items(activePlaylist.tracks, key = { "plt-${it.id}" }) { track ->
+                items(sorted, key = { "plt-${it.id}" }) { track ->
                     TrackRow(
                         track = track,
                         isActive = state.currentTrack?.id == track.id,
@@ -180,7 +293,7 @@ fun LibraryScreen(
                         isFavorite = state.favorites.any { it.id == track.id },
                         accent = accent,
                         compact = state.settings.compactRows,
-                        onClick = { onPlay(track, activePlaylist.tracks) },
+                        onClick = { onPlay(track, sorted) },
                         onToggleFavorite = { onToggleFav(track) },
                         onMore = { onRemoveFromPlaylist(activePlaylist.id, track) },
                     )
@@ -208,7 +321,7 @@ fun LibraryScreen(
                         }
                         Column {
                             Text("Create New Playlist", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                            Text("Organize your favorite tracks", color = SurByteColors.TextSecondary, fontSize = 12.sp)
+                            Text("Organize & rename your playlists", color = SurByteColors.TextSecondary, fontSize = 12.sp)
                         }
                     }
                     Spacer(Modifier.height(10.dp))
@@ -230,6 +343,9 @@ fun LibraryScreen(
                             Text(pl.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             Text("${pl.tracks.size} tracks", color = SurByteColors.TextSecondary, fontSize = 12.sp)
                         }
+                        IconButton(onClick = { renameTarget = pl.id to pl.name }) {
+                            Icon(Icons.Filled.Edit, contentDescription = "Rename", tint = SurByteColors.TextSecondary, modifier = Modifier.size(18.dp))
+                        }
                         IconButton(onClick = { onDeletePlaylist(pl.id) }) {
                             Icon(Icons.Filled.DeleteOutline, contentDescription = "Delete", tint = SurByteColors.TextMuted)
                         }
@@ -238,12 +354,13 @@ fun LibraryScreen(
             }
 
             else -> {
-                if (state.history.isEmpty()) {
+                val sorted = applySort(state.history)
+                if (sorted.isEmpty()) {
                     item {
                         Text("Songs you play will appear here.", color = SurByteColors.TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(vertical = 36.dp))
                     }
                 } else {
-                    items(state.history, key = { "hist-${it.id}" }) { track ->
+                    items(sorted, key = { "hist-${it.id}" }) { track ->
                         TrackRow(
                             track = track,
                             isActive = state.currentTrack?.id == track.id,
@@ -251,7 +368,7 @@ fun LibraryScreen(
                             isFavorite = state.favorites.any { it.id == track.id },
                             accent = accent,
                             compact = state.settings.compactRows,
-                            onClick = { onPlay(track, state.history) },
+                            onClick = { onPlay(track, sorted) },
                             onToggleFavorite = { onToggleFav(track) },
                             onMore = { onOpenPlaylistSheet(track) },
                         )
@@ -259,5 +376,35 @@ fun LibraryScreen(
                 }
             }
         }
+    }
+
+    renameTarget?.let { (plId, oldName) ->
+        var newName by remember(plId) { mutableStateOf(oldName) }
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            containerColor = Color(0xFF151521),
+            title = { Text("Rename Playlist", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onRenamePlaylist(plId, newName)
+                        renameTarget = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black),
+                ) {
+                    Text("Save", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTarget = null }) { Text("Cancel", color = SurByteColors.TextSecondary) }
+            },
+        )
     }
 }

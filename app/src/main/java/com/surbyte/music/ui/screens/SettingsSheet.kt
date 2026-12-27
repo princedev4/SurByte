@@ -31,6 +31,9 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Work
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,7 +43,12 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,11 +77,15 @@ fun SettingsScreen(
     onClearSearches: () -> Unit,
     onResetSettings: () -> Unit,
     onCheckUpdates: () -> Unit,
+    onExportBackup: () -> String,
+    onImportBackup: (String) -> Boolean,
 ) {
     val context = LocalContext.current
     val accent = state.accentColor
     val s = state.settings
     val bg = if (s.amoledBlack) Color.Black else Color(0xFF0E0E17)
+    var importDialogOpen by remember { mutableStateOf(false) }
+    var importStatus by remember { mutableStateOf<String?>(null) }
 
     fun openUrl(url: String) {
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
@@ -181,6 +193,9 @@ fun SettingsScreen(
                 SettingToggle("Stats for Nerds", "Show live engine & format card in Audio panel", s.showStats, accent) { v ->
                     onUpdateSettings { it.copy(showStats = v) }
                 }
+                SettingToggle("Resume on App Launch", "Restore last song, queue & position", s.resumeOnLaunch, accent) { v ->
+                    onUpdateSettings { it.copy(resumeOnLaunch = v) }
+                }
             }
 
             SectionLabel("LYRICS & CONTENT")
@@ -279,15 +294,31 @@ fun SettingsScreen(
                 }
             }
 
-            SectionLabel("STORAGE & LIBRARY")
+            SectionLabel("BACKUP, PRIVACY & LIBRARY")
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 StatPill("${state.favorites.size}", "Favorites", accent, Modifier.weight(1f))
                 StatPill("${state.playlists.size}", "Playlists", accent, Modifier.weight(1f))
                 StatPill("${state.history.size}", "History", accent, Modifier.weight(1f))
             }
             SettingsCard {
+                SettingToggle("Usage Analytics (Opt-In)", "Off by default — zero data sent", s.analyticsOptIn, accent) { v ->
+                    onUpdateSettings { it.copy(analyticsOptIn = v) }
+                }
+                ActionRow("Export Backup (Share JSON)", accent) {
+                    val json = onExportBackup()
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/json"
+                        putExtra(Intent.EXTRA_TEXT, json)
+                        putExtra(Intent.EXTRA_SUBJECT, "SurByte Backup")
+                    }
+                    runCatching { context.startActivity(Intent.createChooser(send, "Export SurByte Backup")) }
+                }
+                ActionRow("Import Backup JSON", Color.White) {
+                    importStatus = null
+                    importDialogOpen = true
+                }
                 ActionRow("Clear Recent Searches (${state.recentSearches.size})", Color.White, onClearSearches)
-                ActionRow("Clear Listening History", SurByteColors.Danger, onClearHistory)
+                ActionRow("Clear Listening History & Replay", SurByteColors.Danger, onClearHistory)
                 ActionRow("Reset All Settings to Default", SurByteColors.TextSecondary, onResetSettings)
             }
 
@@ -320,6 +351,44 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(28.dp))
         }
+    }
+
+    if (importDialogOpen) {
+        var jsonInput by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { importDialogOpen = false },
+            containerColor = Color(0xFF151521),
+            title = { Text("Import SurByte Backup", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Paste your exported SurByte backup JSON below.", color = SurByteColors.TextSecondary, fontSize = 12.sp)
+                    OutlinedTextField(
+                        value = jsonInput,
+                        onValueChange = { jsonInput = it },
+                        maxLines = 6,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    importStatus?.let { msg ->
+                        Text(msg, color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val ok = onImportBackup(jsonInput)
+                        importStatus = if (ok) "Backup restored!" else "Invalid backup JSON."
+                        if (ok) importDialogOpen = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black),
+                ) {
+                    Text("Restore", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { importDialogOpen = false }) { Text("Cancel", color = SurByteColors.TextSecondary) }
+            },
+        )
     }
 }
 

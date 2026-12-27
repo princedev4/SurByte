@@ -89,6 +89,8 @@ data class AppSettings(
     val lyricsFontSize: String = "md",  // sm | md | lg
     val autoCheckUpdates: Boolean = true,
     val showStats: Boolean = true,
+    val resumeOnLaunch: Boolean = true,
+    val analyticsOptIn: Boolean = false,
     val defaultHomeGenre: String = "All",
     val listenBrainzToken: String = "",
 )
@@ -101,6 +103,14 @@ data class UpdateInfo(
     val apkDownloadUrl: String?,
     val apkSizeBytes: Long,
     val hasUpdate: Boolean,
+)
+
+data class ReplayStats(
+    val totalPlays: Int = 0,
+    val topTrack: Track? = null,
+    val topArtist: String = "",
+    val topGenre: String = "",
+    val playCounts: Map<String, Int> = emptyMap(),
 )
 
 data class HomeShelves(

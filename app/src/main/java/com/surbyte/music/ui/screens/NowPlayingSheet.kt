@@ -33,6 +33,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircleOutline
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.OpenInNew
@@ -99,6 +102,9 @@ fun NowPlayingScreen(
     onToggleFav: (Track) -> Unit,
     onOpenPlaylist: (Track) -> Unit,
     onJumpQueue: (Int) -> Unit,
+    onMoveQueue: (Int, Int) -> Unit,
+    onRemoveQueue: (Int) -> Unit,
+    onClearUpcoming: () -> Unit,
     onVolumeChange: (Float) -> Unit,
     onSpeedChange: (Float) -> Unit,
     onSleepTimer: (Int) -> Unit,
@@ -243,27 +249,65 @@ fun NowPlayingScreen(
                 }
 
                 "queue" -> {
-                    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        itemsIndexed(state.queue) { idx, qTrack ->
-                            val current = idx == state.currentIndex
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(if (current) Color(0x22FFFFFF) else Color(0x10FFFFFF))
-                                    .border(1.dp, if (current) accent else Color(0x12FFFFFF), RoundedCornerShape(14.dp))
-                                    .clickable { onJumpQueue(idx) }
-                                    .padding(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    TrackArtwork(track = qTrack, size = 44.dp, cornerRadius = 10.dp)
-                                    if (current) EqBars(playing = state.isPlaying, color = Color.White)
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(qTrack.title, color = if (current) accent else Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(qTrack.artist, color = SurByteColors.TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "Up Next • ${state.queue.size} tracks",
+                                color = SurByteColors.TextSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            if (state.queue.size > 1) {
+                                Text(
+                                    "Clear Up Next",
+                                    color = accent,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.clickable(onClick = onClearUpcoming),
+                                )
+                            }
+                        }
+                        LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            itemsIndexed(state.queue) { idx, qTrack ->
+                                val current = idx == state.currentIndex
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (current) Color(0x22FFFFFF) else Color(0x10FFFFFF))
+                                        .border(1.dp, if (current) accent else Color(0x12FFFFFF), RoundedCornerShape(14.dp))
+                                        .clickable { onJumpQueue(idx) }
+                                        .padding(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        TrackArtwork(track = qTrack, size = 42.dp, cornerRadius = 10.dp)
+                                        if (current) EqBars(playing = state.isPlaying, color = Color.White)
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(qTrack.title, color = if (current) accent else Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(qTrack.artist, color = SurByteColors.TextSecondary, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    if (idx > 0) {
+                                        IconButton(onClick = { onMoveQueue(idx, idx - 1) }, modifier = Modifier.size(28.dp)) {
+                                            Icon(Icons.Filled.ArrowUpward, contentDescription = "Move up", tint = SurByteColors.TextSecondary, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                    if (idx < state.queue.lastIndex) {
+                                        IconButton(onClick = { onMoveQueue(idx, idx + 1) }, modifier = Modifier.size(28.dp)) {
+                                            Icon(Icons.Filled.ArrowDownward, contentDescription = "Move down", tint = SurByteColors.TextSecondary, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                    if (!current) {
+                                        IconButton(onClick = { onRemoveQueue(idx) }, modifier = Modifier.size(28.dp)) {
+                                            Icon(Icons.Filled.Close, contentDescription = "Remove", tint = SurByteColors.TextMuted, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
                                 }
                             }
                         }

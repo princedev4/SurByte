@@ -1,8 +1,11 @@
 package com.surbyte.music.media
 
+import android.app.PendingIntent
+import android.content.Intent
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -11,19 +14,35 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.surbyte.music.MainActivity
 import com.surbyte.music.data.PrefsStore
 import com.surbyte.music.model.EqPreset
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
+/**
+ * Single authoritative AndroidX Media3 foreground playback service for SurByte.
+ * Handles:
+ * - Screen-off playback with WAKE_MODE_NETWORK (CPU/Wi-Fi stay active safely while playing)
+ * - Lock-screen media card & ongoing notification with Play/Pause/Next/Previous + artwork
+ * - Notification tap-to-reopen directly into SurByte Now Playing
+ * - Bluetooth AVRCP, wired headset buttons & car audio steering-wheel commands via MediaSession
+ * - Audio focus handling (phone calls / other apps) & headphone unplug (becoming noisy)
+ * - Real hardware Android DSP Equalizer / BassBoost / Virtualizer attached to audioSessionId
+ */
 class SurBytePlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private lateinit var player: ExoPlayer
     private val audioFx = AudioFxController()
 
     companion object {
+        const val EXTRA_OPEN_NOW_PLAYING = "com.surbyte.music.OPEN_NOW_PLAYING"
+
         @Volatile
         var fxController: AudioFxController? = null
+
+        @Volatile
+        var playerRef: ExoPlayer? = null
     }
 
     @OptIn(UnstableApi::class)
@@ -38,16 +57,11 @@ class SurBytePlaybackService : MediaSessionService() {
             .build()
 
         val dataSourceFactory = OkHttpDataSource.Factory(httpClient)
-            .setUserAgent("SurByte/2.0 (Android; Media3)")
+            .setUserAgent("SurByte/2.1 (Android; Media3)")
 
-        // Large smooth buffer eliminates stuttering & audio crackle on streaming tracks
+        // Smooth 15–50s streaming buffer eliminates crackle/underruns during screen-off playback
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(
-                15_000, // min buffer
-                50_000, // max buffer
-                2_000,  // playback start buffer
-                4_000,  // rebuffer threshold
-            )
+            .setBufferDurationsMs(15_000, 50_000, 2_000, 4_000)
             .build()
 
         val audioAttributes = AudioAttributes.Builder()
@@ -59,11 +73,12 @@ class SurBytePlaybackService : MediaSessionService() {
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .setLoadControl(loadControl)
             .setAudioAttributes(audioAttributes, true)
-            .setHandleAudioBecomingNoisy(true)
+            .setHandleAudioBecomingNoisy(true) // Auto-pause on headphone/Bluetooth disconnect
+            .setWakeMode(C.WAKE_MODE_NETWORK)     // Keep streaming reliably when screen is off
             .build()
 
-        // Pure clean gain with gentle headroom on phone speakers to prevent clipping
         player.volume = 0.94f
+        playerRef = player
 
         val prefs = PrefsStore(this).loadSettings()
         player.skipSilenceEnabled = prefs.skipSilence
@@ -92,12 +107,35 @@ class SurBytePlaybackService : MediaSessionService() {
             }
         })
 
-        mediaSession = MediaSession.Builder(this, player).build()
+        // Tapping the lock-screen card or notification reopens SurByte straight to Now Playing
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_NOW_PLAYING, true)
+        }
+        val sessionActivity = PendingIntent.getActivity(
+            this,
+            0,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        mediaSession = MediaSession.Builder(this, player)
+            .setSessionActivity(sessionActivity)
+            .build()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val p = mediaSession?.player
+        if (p == null || !p.playWhenReady || p.mediaItemCount == 0 || p.playbackState == Player.STATE_ENDED) {
+            stopSelf()
+        }
+        // When actively playing, keep the foreground service running so lock-screen & Bluetooth stay alive
+    }
+
     override fun onDestroy() {
+        playerRef = null
         fxController = null
         audioFx.release()
         mediaSession?.run {

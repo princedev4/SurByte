@@ -60,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.surbyte.music.media.SurBytePlaybackService
 import com.surbyte.music.model.AppTab
 import com.surbyte.music.state.SurByteViewModel
 import com.surbyte.music.ui.components.FloatingMiniPlayer
@@ -89,11 +90,21 @@ class MainActivity : ComponentActivity() {
                 notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
+        if (intent?.getBooleanExtra(SurBytePlaybackService.EXTRA_OPEN_NOW_PLAYING, false) == true) {
+            vm.setNowPlayingOpen(true)
+        }
         setContent {
             val state by vm.state.collectAsState()
             SurByteTheme(accent = state.accentColor, amoled = state.settings.amoledBlack) {
                 SurByteRoot(vm = vm)
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(SurBytePlaybackService.EXTRA_OPEN_NOW_PLAYING, false)) {
+            vm.setNowPlayingOpen(true)
         }
     }
 }
@@ -152,6 +163,7 @@ private fun SurByteRoot(vm: SurByteViewModel) {
                     onPlay = vm::playTrack,
                     onToggleFav = vm::toggleFavorite,
                     onOpenPlaylistSheet = vm::openPlaylistSheet,
+                    onRenamePlaylist = vm::renamePlaylist,
                     onDeletePlaylist = vm::deletePlaylist,
                     onRemoveFromPlaylist = vm::toggleTrackInPlaylist,
                     onOpenSettings = { vm.setSettingsOpen(true) },
@@ -243,6 +255,9 @@ private fun SurByteRoot(vm: SurByteViewModel) {
                 onToggleFav = vm::toggleFavorite,
                 onOpenPlaylist = vm::openPlaylistSheet,
                 onJumpQueue = vm::jumpToQueue,
+                onMoveQueue = vm::moveInQueue,
+                onRemoveQueue = vm::removeFromQueue,
+                onClearUpcoming = vm::clearUpcomingQueue,
                 onVolumeChange = vm::setVolume,
                 onSpeedChange = vm::setPlaybackSpeed,
                 onSleepTimer = vm::setSleepTimer,
@@ -261,6 +276,8 @@ private fun SurByteRoot(vm: SurByteViewModel) {
                 onClearSearches = vm::clearRecentSearches,
                 onResetSettings = vm::resetSettings,
                 onCheckUpdates = { vm.checkForUpdates(silent = false) },
+                onExportBackup = vm::exportBackupJson,
+                onImportBackup = vm::importBackupJson,
             )
         }
 
