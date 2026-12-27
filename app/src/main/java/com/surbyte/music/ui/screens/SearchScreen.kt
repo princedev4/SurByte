@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.surbyte.music.model.AppCatalog
 import com.surbyte.music.model.Track
+import com.surbyte.music.source.YouTubeOfficialSource
 import com.surbyte.music.state.UiState
 import com.surbyte.music.ui.components.TrackRow
 import com.surbyte.music.ui.theme.SurByteColors
@@ -62,6 +63,7 @@ fun SearchScreen(
     onPlay: (Track, List<Track>) -> Unit,
     onToggleFav: (Track) -> Unit,
     onOpenPlaylist: (Track) -> Unit,
+    onOpenYouTubeEmbed: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val accent = state.accentColor
@@ -92,7 +94,7 @@ fun SearchScreen(
                 Icon(Icons.Filled.Search, contentDescription = null, tint = SurByteColors.TextMuted)
                 Box(modifier = Modifier.weight(1f)) {
                     if (state.searchQuery.isEmpty()) {
-                        Text("Songs, artists, Phonk, moods...", color = SurByteColors.TextMuted, fontSize = 14.5.sp)
+                        Text("Bollywood, Punjabi, Phonk, or YouTube URL...", color = SurByteColors.TextMuted, fontSize = 14.sp)
                     }
                     BasicTextField(
                         value = state.searchQuery,
@@ -179,6 +181,28 @@ fun SearchScreen(
                 }
             }
         } else {
+            val pastedVideoId = YouTubeOfficialSource.extractVideoId(state.searchQuery)
+            if (pastedVideoId != null) {
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(SurByteColors.Red)
+                            .clickable { onOpenYouTubeEmbed(pastedVideoId) }
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Play in Official YouTube Embed", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("Video ID: $pastedVideoId • Official controls & ads", color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
             // Official YouTube Music shortcut (ToS-compliant)
             item {
                 Row(

@@ -156,7 +156,14 @@ fun NowPlayingScreen(
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("NOW PLAYING", color = Color.White.copy(alpha = 0.6f), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.4.sp)
-                Text("SurByte • Audius HD", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                val sourceLabel = when (track.sourceId) {
+                    "local" -> "SurByte • Local Device"
+                    "itunes" -> "SurByte • 30s Official Preview"
+                    "jamendo" -> "SurByte • Jamendo CC"
+                    "subsonic" -> "SurByte • Personal Server"
+                    else -> "SurByte • Audius HD"
+                }
+                Text(sourceLabel, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
             }
             IconButton(
                 onClick = { onOpenPlaylist(track) },
@@ -183,6 +190,26 @@ fun NowPlayingScreen(
                             cornerRadius = 26.dp,
                             modifier = Modifier.scale(artScale),
                         )
+                        if (track.sourceId == "itunes") {
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color(0x30F4B942))
+                                    .border(1.dp, Color(0x66F4B942), CircleShape)
+                                    .clickable {
+                                        val q = URLEncoder.encode("${track.title} ${track.artist}", "UTF-8")
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://music.youtube.com/search?q=$q")))
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text("30s Official Preview • Full on YT Music", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                Icon(Icons.Filled.OpenInNew, contentDescription = null, tint = Color(0xFFF4B942), modifier = Modifier.size(13.dp))
+                            }
+                        }
                         if (state.playbackError != null) {
                             Text(
                                 state.playbackError,

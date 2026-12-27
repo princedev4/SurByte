@@ -64,6 +64,7 @@ import com.surbyte.music.media.SurBytePlaybackService
 import com.surbyte.music.model.AppTab
 import com.surbyte.music.state.SurByteViewModel
 import com.surbyte.music.ui.components.FloatingMiniPlayer
+import com.surbyte.music.ui.components.YouTubeEmbedDialog
 import com.surbyte.music.ui.screens.ExploreScreen
 import com.surbyte.music.ui.screens.HomeScreen
 import com.surbyte.music.ui.screens.LibraryScreen
@@ -174,6 +175,7 @@ private fun SurByteRoot(
                     onPlay = vm::playTrack,
                     onToggleFav = vm::toggleFavorite,
                     onOpenPlaylist = vm::openPlaylistSheet,
+                    onOpenYouTubeEmbed = { vid -> vm.openYouTubeVideo(vid) },
                 )
 
                 AppTab.LIBRARY -> LibraryScreen(
@@ -359,6 +361,17 @@ private fun SurByteRoot(
                         Text("Done", color = accent, fontWeight = FontWeight.Bold)
                     }
                 },
+            )
+        }
+
+        // Official YouTube Embedded Player Dialog
+        state.youtubeEmbedTrack?.let { yt ->
+            val vid = yt.id.removePrefix("yt_")
+            YouTubeEmbedDialog(
+                videoId = vid,
+                title = yt.title,
+                subtitle = yt.artist,
+                onDismiss = vm::closeYouTubeEmbed,
             )
         }
 

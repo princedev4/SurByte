@@ -45,6 +45,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -239,6 +240,9 @@ fun SettingsScreen(
 
             SectionLabel("MUSIC SOURCES & PLUGGABLE ARCHITECTURE")
             SettingsCard {
+                SettingToggle("Global Catalog (iTunes Previews)", "All old/new Bollywood, Punjabi, Phonk • 30s official previews", s.itunesSourceEnabled, accent) { v ->
+                    onUpdateSettings { it.copy(itunesSourceEnabled = v) }
+                }
                 SettingToggle("Local Device Music (MediaStore)", "Scan MP3, FLAC, M4A, WAV & OGG on phone", s.localSourceEnabled, accent) { v ->
                     onUpdateSettings { it.copy(localSourceEnabled = v) }
                 }
@@ -255,18 +259,67 @@ fun SettingsScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Text(
+                    "Get free Jamendo Client ID",
+                    color = accent,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { openUrl("https://developer.jamendo.com") },
+                )
+
+                Spacer(Modifier.height(4.dp))
+                SettingToggle("YouTube (Official Embed Player)", "Paste any YouTube URL, or add free Data API v3 key for search", s.youtubeSourceEnabled, accent) { v ->
+                    onUpdateSettings { it.copy(youtubeSourceEnabled = v) }
+                }
+                OutlinedTextField(
+                    value = s.youtubeApiKey,
+                    onValueChange = { k -> onUpdateSettings { it.copy(youtubeApiKey = k) } },
+                    placeholder = { Text("Optional YouTube Data API v3 Key", color = SurByteColors.TextMuted) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "Get free YouTube API Key (Google Cloud)",
+                    color = accent,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { openUrl("https://console.cloud.google.com/apis/library/youtube.googleapis.com") },
+                )
+
+                Spacer(Modifier.height(4.dp))
+                SettingToggle("Subsonic / Navidrome Server", "Stream your personal full-length FLAC/MP3 cloud server", s.subsonicSourceEnabled, accent) { v ->
+                    onUpdateSettings { it.copy(subsonicSourceEnabled = v) }
+                }
+                if (s.subsonicSourceEnabled || s.subsonicServerUrl.isNotBlank()) {
+                    OutlinedTextField(
+                        value = s.subsonicServerUrl,
+                        onValueChange = { u -> onUpdateSettings { it.copy(subsonicServerUrl = u) } },
+                        placeholder = { Text("https://music.example.com", color = SurByteColors.TextMuted) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = s.subsonicUsername,
+                        onValueChange = { u -> onUpdateSettings { it.copy(subsonicUsername = u) } },
+                        placeholder = { Text("Server Username", color = SurByteColors.TextMuted) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = s.subsonicPassword,
+                        onValueChange = { p -> onUpdateSettings { it.copy(subsonicPassword = p) } },
+                        placeholder = { Text("Server Password / Token", color = SurByteColors.TextMuted) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        "Get free Client ID",
-                        color = accent,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable { openUrl("https://developer.jamendo.com") },
-                    )
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
@@ -275,7 +328,7 @@ fun SettingsScreen(
                             .padding(horizontal = 13.dp, vertical = 6.dp),
                     ) {
                         if (state.checkingSources) CircularProgressIndicator(color = accent, modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                        else Text("Health Check", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        else Text("Health Check All Sources", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 state.sourceHealth.forEach { h ->

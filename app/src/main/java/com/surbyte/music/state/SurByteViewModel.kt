@@ -97,6 +97,7 @@ data class UiState(
     val settingsOpen: Boolean = false,
     val playlistSheetTrack: Track? = null,
     val playlistSheetOpen: Boolean = false,
+    val youtubeEmbedTrack: Track? = null,
 
     val availableUpdate: UpdateInfo? = null,
     val updatePopupOpen: Boolean = false,
@@ -335,11 +336,23 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
                     } else {
                         HomeShelves()
                     }
-                    val jamendoTrending = sources.jamendoSource.getTrending(_state.value.settings, "All", 20, "week")
-                    val merged = (shelves.trending + jamendoTrending).distinctBy { it.id }
+                    val jamendoTrending = sources.jamendoSource.getTrending(_state.value.settings, "All", 16, "week")
+                    val itunesTrending = sources.itunesSource.getTrending(_state.value.settings, "All", 16, "week")
+                    val subsonicTrending = sources.subsonicSource.getTrending(_state.value.settings, "All", 12, "week")
+                    val merged = (itunesTrending + shelves.trending + jamendoTrending + subsonicTrending).distinctBy { it.id }
+                    val mergedHindi = (sources.itunesSource.getTrending(_state.value.settings, "Hindi", 12, "week") + shelves.hindi).distinctBy { it.id }
+                    val mergedPunjabi = (sources.itunesSource.getTrending(_state.value.settings, "Punjabi", 12, "week") + shelves.punjabi).distinctBy { it.id }
+                    val mergedPhonk = (sources.itunesSource.getTrending(_state.value.settings, "Phonk", 12, "week") + shelves.phonk).distinctBy { it.id }
+                    val mergedAllTime = (sources.itunesSource.getTrending(_state.value.settings, "All-Time Hits", 12, "allTime") + shelves.allTime).distinctBy { it.id }
                     _state.update {
                         it.copy(
-                            homeShelves = shelves.copy(trending = merged),
+                            homeShelves = shelves.copy(
+                                trending = merged,
+                                hindi = mergedHindi,
+                                punjabi = mergedPunjabi,
+                                phonk = mergedPhonk,
+                                allTime = mergedAllTime,
+                            ),
                             homeGenreTracks = emptyList(),
                             homeLoading = false,
                         )
@@ -481,7 +494,14 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun playTrack(track: Track, list: List<Track> = listOf(track)) {
-        val queue = if (list.isEmpty()) listOf(track) else list
+        if (track.sourceId == "youtube") {
+            controller?.pause()
+            _state.update { it.copy(youtubeEmbedTrack = track) }
+            recordHistory(track)
+            return
+        }
+        val audioList = list.filter { it.sourceId != "youtube" }
+        val queue = if (audioList.isEmpty()) listOf(track) else audioList
         val idx = queue.indexOfFirst { it.id == track.id }.takeIf { it >= 0 } ?: 0
         _state.update {
             it.copy(
@@ -801,6 +821,22 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
                 }
         }
     }
+
+    fun openYouTubeVideo(videoId: String, title: String = "YouTube Music Video", subtitle: String = "YouTube") {
+        controller?.pause()
+        val track = Track(
+            id = "yt_$videoId",
+            title = title,
+            artist = subtitle,
+            genre = "YouTube",
+            streamUrl = "https://www.youtube.com/embed/$videoId",
+            sourceId = "youtube",
+            externalUrl = "https://www.youtube.com/watch?v=$videoId",
+        )
+        _state.update { it.copy(youtubeEmbedTrack = track) }
+    }
+
+    fun closeYouTubeEmbed() = _state.update { it.copy(youtubeEmbedTrack = null) }
 
     fun setNowPlayingOpen(open: Boolean) = _state.update { it.copy(nowPlayingOpen = open) }
     fun setSettingsOpen(open: Boolean) = _state.update { it.copy(settingsOpen = open) }

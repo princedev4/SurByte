@@ -21,6 +21,7 @@ class PrefsStore(context: Context) {
         .put("artworkUrl", t.artworkUrl ?: "")
         .put("streamUrl", t.streamUrl)
         .put("sourceId", t.sourceId)
+        .put("externalUrl", t.externalUrl)
         .put("playCount", t.playCount)
         .put("dateAddedSec", t.dateAddedSec)
         .put("accentHex", t.accentHex)
@@ -37,6 +38,7 @@ class PrefsStore(context: Context) {
         artworkUrl = o.optString("artworkUrl").takeIf { it.isNotBlank() },
         streamUrl = o.optString("streamUrl"),
         sourceId = o.optString("sourceId", "audius"),
+        externalUrl = o.optString("externalUrl"),
         playCount = o.optLong("playCount", 0L),
         dateAddedSec = o.optLong("dateAddedSec", 0L),
         accentHex = o.optLong("accentHex", 0xFFFF334B),
@@ -117,9 +119,16 @@ class PrefsStore(context: Context) {
             defaultHomeGenre = o.optString("defaultHomeGenre", "All"),
             listenBrainzToken = o.optString("listenBrainzToken", ""),
             localSourceEnabled = o.optBoolean("localSourceEnabled", true),
+            itunesSourceEnabled = o.optBoolean("itunesSourceEnabled", true),
             audiusSourceEnabled = o.optBoolean("audiusSourceEnabled", true),
             jamendoSourceEnabled = o.optBoolean("jamendoSourceEnabled", true),
             jamendoClientId = o.optString("jamendoClientId", ""),
+            subsonicSourceEnabled = o.optBoolean("subsonicSourceEnabled", false),
+            subsonicServerUrl = o.optString("subsonicServerUrl", ""),
+            subsonicUsername = o.optString("subsonicUsername", ""),
+            subsonicPassword = o.optString("subsonicPassword", ""),
+            youtubeSourceEnabled = o.optBoolean("youtubeSourceEnabled", true),
+            youtubeApiKey = o.optString("youtubeApiKey", ""),
             excludedFolders = o.optJSONArray("excludedFolders")?.let { arr ->
                 (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }.toSet()
             } ?: emptySet(),
@@ -149,9 +158,16 @@ class PrefsStore(context: Context) {
             .put("defaultHomeGenre", s.defaultHomeGenre)
             .put("listenBrainzToken", s.listenBrainzToken)
             .put("localSourceEnabled", s.localSourceEnabled)
+            .put("itunesSourceEnabled", s.itunesSourceEnabled)
             .put("audiusSourceEnabled", s.audiusSourceEnabled)
             .put("jamendoSourceEnabled", s.jamendoSourceEnabled)
             .put("jamendoClientId", s.jamendoClientId)
+            .put("subsonicSourceEnabled", s.subsonicSourceEnabled)
+            .put("subsonicServerUrl", s.subsonicServerUrl)
+            .put("subsonicUsername", s.subsonicUsername)
+            .put("subsonicPassword", s.subsonicPassword)
+            .put("youtubeSourceEnabled", s.youtubeSourceEnabled)
+            .put("youtubeApiKey", s.youtubeApiKey)
             .put("excludedFolders", excl)
         prefs.edit().putString("settings", o.toString()).apply()
     }

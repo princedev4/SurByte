@@ -12,8 +12,8 @@ android {
         applicationId = "com.surbyte.music"
         minSdk = 24
         targetSdk = 35
-        versionCode = 12
-        versionName = "2.2.0"
+        versionCode = 13
+        versionName = "2.3.0"
 
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a")

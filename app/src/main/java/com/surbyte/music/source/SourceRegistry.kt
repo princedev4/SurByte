@@ -14,48 +14,64 @@ import kotlinx.coroutines.coroutineScope
  */
 class SourceRegistry(context: Context) {
     val localSource = LocalMusicSource(context)
-    val jamendoSource = JamendoMusicSource()
+    val itunesSource = ItunesCatalogSource()
     val audiusSource = AudiusMusicSource()
-    val plannedSlots: List<MusicSource> = PlannedProviders.ALL
+    val jamendoSource = JamendoMusicSource()
+    val subsonicSource = SubsonicMusicSource()
+    val youtubeSource = YouTubeOfficialSource()
 
-    val activeSources: List<MusicSource> = listOf(localSource, jamendoSource, audiusSource)
-    val allSources: List<MusicSource> = activeSources + plannedSlots
+    val activeSources: List<MusicSource> = listOf(
+        localSource,
+        itunesSource,
+        audiusSource,
+        jamendoSource,
+        subsonicSource,
+        youtubeSource,
+    )
+    val allSources: List<MusicSource> = activeSources
 
     suspend fun searchAll(
         settings: AppSettings,
         query: String,
-        limitPerSource: Int = 30,
+        limitPerSource: Int = 25,
         offset: Int = 0,
     ): List<Track> = coroutineScope {
         val enabled = activeSources.filter { it.isEnabled(settings) && it.isConfigured(settings) }
-        val results = enabled.map { src ->
+        val lists = enabled.map { src ->
             async {
                 runCatching { src.search(settings, query, limitPerSource, offset) }
                     .getOrDefault(emptyList())
             }
-        }.awaitAll().flatten()
+        }.awaitAll()
 
-        // Deduplicate cleanly by ID
+        // Interleave across sources so global catalog, Audius, Local, Server & YT all surface up top
+        val out = ArrayList<Track>()
         val seen = HashSet<String>()
-        results.filter { seen.add(it.id) }
+        val maxSize = lists.maxOfOrNull { it.size } ?: 0
+        for (i in 0 until maxSize) {
+            for (list in lists) {
+                val t = list.getOrNull(i) ?: continue
+                if (seen.add(t.id)) out.add(t)
+            }
+        }
+        out
     }
 
     suspend fun getTrendingAll(
         settings: AppSettings,
         genre: String = "All",
-        limitPerSource: Int = 30,
+        limitPerSource: Int = 25,
         time: String = "week",
     ): List<Track> = coroutineScope {
-        val online = listOf(jamendoSource, audiusSource)
+        val onlineAudio = listOf(itunesSource, audiusSource, jamendoSource, subsonicSource)
             .filter { it.isEnabled(settings) && it.isConfigured(settings) }
-        val lists = online.map { src ->
+        val lists = onlineAudio.map { src ->
             async {
                 runCatching { src.getTrending(settings, genre, limitPerSource, time) }
                     .getOrDefault(emptyList())
             }
         }.awaitAll()
 
-        // Interleave results smoothly so both Jamendo & Audius shine in discovery
         val out = ArrayList<Track>()
         val seen = HashSet<String>()
         val maxSize = lists.maxOfOrNull { it.size } ?: 0

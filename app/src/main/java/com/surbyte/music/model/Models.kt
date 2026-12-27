@@ -13,6 +13,7 @@ data class Track(
     val artworkUrl: String? = null,
     val streamUrl: String,
     val sourceId: String = "audius",
+    val externalUrl: String = "",
     val playCount: Long = 0L,
     val dateAddedSec: Long = 0L,
     val accentHex: Long = 0xFFFF334B,
@@ -22,8 +23,10 @@ data class Track(
     val secondaryColor: Color get() = Color(secondaryHex)
     val sourceBadge: String get() = when (sourceId) {
         "local" -> "LOCAL"
+        "itunes" -> "PREVIEW"
         "jamendo" -> "JAMENDO"
         "subsonic" -> "SERVER"
+        "youtube" -> "YT VIDEO"
         else -> "HD"
     }
 }
@@ -105,9 +108,16 @@ data class AppSettings(
     val listenBrainzToken: String = "",
     // Pluggable Music Source Architecture settings
     val localSourceEnabled: Boolean = true,
+    val itunesSourceEnabled: Boolean = true,
     val audiusSourceEnabled: Boolean = true,
     val jamendoSourceEnabled: Boolean = true,
     val jamendoClientId: String = "",
+    val subsonicSourceEnabled: Boolean = false,
+    val subsonicServerUrl: String = "",
+    val subsonicUsername: String = "",
+    val subsonicPassword: String = "",
+    val youtubeSourceEnabled: Boolean = true,
+    val youtubeApiKey: String = "",
     val excludedFolders: Set<String> = emptySet(),
 )
 
