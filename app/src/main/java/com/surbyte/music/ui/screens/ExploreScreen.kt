@@ -41,6 +41,7 @@ import com.surbyte.music.model.AppCatalog
 import com.surbyte.music.model.Track
 import com.surbyte.music.state.UiState
 import com.surbyte.music.ui.components.TrackRow
+import com.surbyte.music.ui.components.glassRimBrush
 import com.surbyte.music.ui.theme.SurByteColors
 
 @Composable
@@ -89,9 +90,9 @@ fun ExploreScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 18.dp, vertical = 10.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0x12FFFFFF))
-                    .border(1.dp, Color(0x18FFFFFF), RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0x18FFFFFF))
+                    .border(1.dp, glassRimBrush(Color.White, 0.25f), RoundedCornerShape(18.dp))
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -136,9 +137,9 @@ fun ExploreScreen(
                         modifier = Modifier
                             .width(126.dp)
                             .height(78.dp)
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .background(Brush.linearGradient(listOf(Color(mood.startHex), Color(mood.endHex))))
-                            .border(if (active) 2.dp else 1.dp, if (active) Color.White else Color(0x22FFFFFF), RoundedCornerShape(18.dp))
+                            .border(if (active) 2.dp else 1.dp, if (active) Color.White else Color(0x36FFFFFF), RoundedCornerShape(20.dp))
                             .clickable {
                                 if (active) onLoadExplore(state.exploreGenre, state.exploreTime, null, null)
                                 else onLoadExplore(state.exploreGenre, state.exploreTime, mood.label, mood.query)

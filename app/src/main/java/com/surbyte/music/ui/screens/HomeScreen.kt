@@ -49,6 +49,7 @@ import com.surbyte.music.model.Track
 import com.surbyte.music.state.UiState
 import com.surbyte.music.ui.components.TrackArtwork
 import com.surbyte.music.ui.components.TrackRow
+import com.surbyte.music.ui.components.glassRimBrush
 import com.surbyte.music.ui.theme.SurByteColors
 import java.util.Calendar
 
@@ -200,7 +201,7 @@ fun HomeScreen(
                                     listOf(hero.accentColor.copy(alpha = 0.85f), hero.secondaryColor, Color(0xFF12121B))
                                 )
                             )
-                            .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(24.dp))
+                            .border(1.dp, glassRimBrush(Color.White, 0.34f), RoundedCornerShape(26.dp))
                             .clickable { onPlay(hero, primaryList) }
                             .padding(14.dp),
                     ) {

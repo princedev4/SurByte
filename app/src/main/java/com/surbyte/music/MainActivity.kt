@@ -12,6 +12,18 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -65,7 +78,9 @@ import com.surbyte.music.media.SurBytePlaybackService
 import com.surbyte.music.model.AppTab
 import com.surbyte.music.state.SurByteViewModel
 import com.surbyte.music.ui.components.FloatingMiniPlayer
+import com.surbyte.music.ui.components.MotionAuraBackground
 import com.surbyte.music.ui.components.YouTubeEmbedDialog
+import com.surbyte.music.ui.components.glassRimBrush
 import com.surbyte.music.ui.screens.ExploreScreen
 import com.surbyte.music.ui.screens.HomeScreen
 import com.surbyte.music.ui.screens.LibraryScreen
@@ -155,76 +170,94 @@ private fun SurByteRoot(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(ambientTop, baseBg, baseBg)))
+            .background(baseBg)
     ) {
+        // Living GPU-accelerated frosted-glass ambient aura
+        MotionAuraBackground(
+            accent = state.currentTrack?.accentColor ?: accent,
+            secondary = ambientTop,
+            amoled = state.settings.amoledBlack,
+            isPlaying = state.isPlaying,
+            intensity = 0.72f,
+        )
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
-            when (state.activeTab) {
-                AppTab.HOME -> HomeScreen(
-                    state = state,
-                    onSelectGenre = vm::selectHomeGenre,
-                    onPlay = vm::playTrack,
-                    onToggleFav = vm::toggleFavorite,
-                    onOpenPlaylist = vm::openPlaylistSheet,
-                    onOpenSettings = { vm.setSettingsOpen(true) },
-                    onRetry = { vm.loadHome() },
-                )
+            AnimatedContent(
+                targetState = state.activeTab,
+                transitionSpec = {
+                    (fadeIn(tween(220)) + slideInVertically { it / 28 }) togetherWith
+                        fadeOut(tween(150))
+                },
+                label = "tabContent",
+            ) { tab ->
+                when (tab) {
+                    AppTab.HOME -> HomeScreen(
+                        state = state,
+                        onSelectGenre = vm::selectHomeGenre,
+                        onPlay = vm::playTrack,
+                        onToggleFav = vm::toggleFavorite,
+                        onOpenPlaylist = vm::openPlaylistSheet,
+                        onOpenSettings = { vm.setSettingsOpen(true) },
+                        onRetry = { vm.loadHome() },
+                    )
 
-                AppTab.EXPLORE -> ExploreScreen(
-                    state = state,
-                    onLoadExplore = vm::loadExplore,
-                    onPlay = vm::playTrack,
-                    onToggleFav = vm::toggleFavorite,
-                    onOpenPlaylist = vm::openPlaylistSheet,
-                    onOpenSettings = { vm.setSettingsOpen(true) },
-                )
+                    AppTab.EXPLORE -> ExploreScreen(
+                        state = state,
+                        onLoadExplore = vm::loadExplore,
+                        onPlay = vm::playTrack,
+                        onToggleFav = vm::toggleFavorite,
+                        onOpenPlaylist = vm::openPlaylistSheet,
+                        onOpenSettings = { vm.setSettingsOpen(true) },
+                    )
 
-                AppTab.SEARCH -> SearchScreen(
-                    state = state,
-                    onQueryChange = vm::updateSearchQuery,
-                    onSubmitSearch = vm::addRecentSearch,
-                    onRemoveRecent = vm::removeRecentSearch,
-                    onClearRecent = vm::clearRecentSearches,
-                    onTogglePreviews = vm::setIncludePreviews,
-                    onLoadMore = vm::loadMoreSearch,
-                    onPlay = vm::playTrack,
-                    onToggleFav = vm::toggleFavorite,
-                    onOpenPlaylist = vm::openPlaylistSheet,
-                    onOpenYouTubeEmbed = { vid -> vm.openYouTubeVideo(vid) },
-                    onBack = { vm.setTab(AppTab.HOME) },
-                )
+                    AppTab.SEARCH -> SearchScreen(
+                        state = state,
+                        onQueryChange = vm::updateSearchQuery,
+                        onSubmitSearch = vm::addRecentSearch,
+                        onRemoveRecent = vm::removeRecentSearch,
+                        onClearRecent = vm::clearRecentSearches,
+                        onTogglePreviews = vm::setIncludePreviews,
+                        onLoadMore = vm::loadMoreSearch,
+                        onPlay = vm::playTrack,
+                        onToggleFav = vm::toggleFavorite,
+                        onOpenPlaylist = vm::openPlaylistSheet,
+                        onOpenYouTubeEmbed = { vid -> vm.openYouTubeVideo(vid) },
+                        onBack = { vm.setTab(AppTab.HOME) },
+                    )
 
-                AppTab.LIBRARY -> LibraryScreen(
-                    state = state,
-                    onPlay = vm::playTrack,
-                    onToggleFav = vm::toggleFavorite,
-                    onOpenPlaylistSheet = vm::openPlaylistSheet,
-                    onRenamePlaylist = vm::renamePlaylist,
-                    onDeletePlaylist = vm::deletePlaylist,
-                    onRemoveFromPlaylist = vm::toggleTrackInPlaylist,
-                    onOpenSettings = { vm.setSettingsOpen(true) },
-                    onRequestAudioPermission = onRequestAudioPermission,
-                    onRefreshLocal = vm::refreshLocalLibrary,
-                    onToggleExcludeFolder = vm::toggleExcludedFolder,
-                )
+                    AppTab.LIBRARY -> LibraryScreen(
+                        state = state,
+                        onPlay = vm::playTrack,
+                        onToggleFav = vm::toggleFavorite,
+                        onOpenPlaylistSheet = vm::openPlaylistSheet,
+                        onRenamePlaylist = vm::renamePlaylist,
+                        onDeletePlaylist = vm::deletePlaylist,
+                        onRemoveFromPlaylist = vm::toggleTrackInPlaylist,
+                        onOpenSettings = { vm.setSettingsOpen(true) },
+                        onRequestAudioPermission = onRequestAudioPermission,
+                        onRefreshLocal = vm::refreshLocalLibrary,
+                        onToggleExcludeFolder = vm::toggleExcludedFolder,
+                    )
+                }
             }
         }
 
-        // Bottom dock: fade scrim + MiniPlayer + 4-tab bar
+        // Bottom dock: fade scrim + floating glass MiniPlayer + liquid-glass 4-tab capsule
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Transparent, baseBg.copy(alpha = 0.92f), baseBg)
+                        listOf(Color.Transparent, baseBg.copy(alpha = 0.72f), baseBg.copy(alpha = 0.94f))
                     )
                 )
                 .navigationBarsPadding()
-                .padding(bottom = 8.dp, top = 16.dp),
+                .padding(bottom = 10.dp, top = 16.dp),
         ) {
             state.currentTrack?.let { track ->
                 FloatingMiniPlayer(
@@ -244,11 +277,16 @@ private fun SurByteRoot(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .height(62.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Color(0xF0101019))
-                    .border(1.dp, Color(0x1EFFFFFF), RoundedCornerShape(24.dp)),
+                    .padding(horizontal = 14.dp)
+                    .height(64.dp)
+                    .clip(RoundedCornerShape(32.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xD81B1C28), Color(0xE80F1018))
+                        )
+                    )
+                    .border(1.dp, glassRimBrush(Color.White, 0.28f), RoundedCornerShape(32.dp))
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 listOf(
@@ -258,33 +296,60 @@ private fun SurByteRoot(
                     Triple(AppTab.LIBRARY, Icons.Filled.LibraryMusic, Icons.Outlined.LibraryMusic),
                 ).forEach { (tab, activeIcon, icon) ->
                     val selected = state.activeTab == tab
+                    val pillBg by animateColorAsState(
+                        targetValue = if (selected) Color(0x28FFFFFF) else Color.Transparent,
+                        animationSpec = tween(220),
+                        label = "pillBg",
+                    )
+                    val tint by animateColorAsState(
+                        targetValue = if (selected) Color.White else Color(0xFF9EA2B3),
+                        animationSpec = tween(200),
+                        label = "tabTint",
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.08f else 0.96f,
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        label = "iconScale",
+                    )
                     Column(
                         modifier = Modifier
                             .weight(1f)
+                            .clip(RoundedCornerShape(26.dp))
+                            .background(pillBg)
                             .clickable { vm.setTab(tab) }
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = 7.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Icon(
                             imageVector = if (selected) activeIcon else icon,
                             contentDescription = tab.label,
-                            tint = if (selected) accent else SurByteColors.TextMuted,
-                            modifier = Modifier.size(22.dp),
+                            tint = if (selected) accent else tint,
+                            modifier = Modifier.size(21.dp).scale(iconScale),
                         )
                         Text(
                             text = tab.label,
-                            color = if (selected) accent else SurByteColors.TextMuted,
+                            color = tint,
                             fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
                         )
                     }
                 }
             }
         }
 
-        // Full-screen Now Playing
-        if (state.nowPlayingOpen && state.currentTrack != null) {
+        // Full-screen Now Playing with smooth slide-up + fade transition
+        AnimatedVisibility(
+            visible = state.nowPlayingOpen && state.currentTrack != null,
+            enter = slideInVertically(
+                initialOffsetY = { it / 2 },
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+            ) + fadeIn(tween(220)),
+            exit = slideOutVertically(
+                targetOffsetY = { it },
+                animationSpec = tween(240),
+            ) + fadeOut(tween(180)),
+        ) {
             NowPlayingScreen(
                 state = state,
                 onDismiss = { vm.setNowPlayingOpen(false) },
@@ -308,8 +373,18 @@ private fun SurByteRoot(
             )
         }
 
-        // Full Settings Screen
-        if (state.settingsOpen) {
+        // Full Settings Screen with smooth slide-up transition
+        AnimatedVisibility(
+            visible = state.settingsOpen,
+            enter = slideInVertically(
+                initialOffsetY = { it / 5 },
+                animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow),
+            ) + fadeIn(tween(200)),
+            exit = slideOutVertically(
+                targetOffsetY = { it / 4 },
+                animationSpec = tween(200),
+            ) + fadeOut(tween(160)),
+        ) {
             SettingsScreen(
                 state = state,
                 onDismiss = { vm.setSettingsOpen(false) },

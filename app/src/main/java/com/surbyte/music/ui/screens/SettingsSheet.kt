@@ -3,6 +3,13 @@ package com.surbyte.music.ui.screens
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -291,7 +298,22 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            when (activePage) {
+            AnimatedContent(
+                targetState = activePage,
+                transitionSpec = {
+                    val forward = targetState != SettingsPage.ROOT
+                    if (forward) {
+                        (slideInHorizontally(tween(220)) { it / 4 } + fadeIn(tween(180))) togetherWith
+                            fadeOut(tween(140))
+                    } else {
+                        fadeIn(tween(180)) togetherWith
+                            (slideOutHorizontally(tween(200)) { it / 4 } + fadeOut(tween(140)))
+                    }
+                },
+                label = "settingsPage",
+            ) { page ->
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            when (page) {
                 SettingsPage.ROOT -> {
                     Text(
                         "Settings",
@@ -818,6 +840,8 @@ fun SettingsScreen(
                     }
                 }
             }
+                }
+            }
 
             Spacer(Modifier.height(24.dp))
         }
@@ -880,7 +904,8 @@ private fun SettingsGroupCard(bg: Color, content: @Composable () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
-            .background(bg),
+            .background(bg)
+            .border(1.dp, Color(0x18FFFFFF), RoundedCornerShape(22.dp)),
     ) {
         content()
     }
@@ -919,6 +944,7 @@ private fun SettingsCard(bg: Color, content: @Composable () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .background(bg)
+            .border(1.dp, Color(0x18FFFFFF), RoundedCornerShape(22.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

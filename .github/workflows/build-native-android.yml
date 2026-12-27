@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'v2.*'
+      - 'v3.*'
   workflow_dispatch:
     inputs:
       release_tag:
@@ -101,20 +102,18 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.pkg.outputs.tag }}
-          name: SurByte ${{ steps.pkg.outputs.tag }} — Native Kotlin + Media3 Edition
+          name: SurByte ${{ steps.pkg.outputs.tag }} — Liquid Glass & Motion Edition
           body: |
-            ## SurByte ${{ steps.pkg.outputs.tag }} — Complete Native Android Rebuild (Kotlin + Jetpack Compose + Media3)
+            ## SurByte ${{ steps.pkg.outputs.tag }} — Liquid Glass & Motion Edition (Kotlin + Jetpack Compose + Media3)
 
-            A clean, 100% original native Android music player rebuilt from scratch for flagship audio quality & performance!
+            Original open-source native Android music player crafted by **Prince Dev (`@princedev4`)**.
 
-            ### What's New in v2.0.0
-            - **Native Jetpack Media3 (ExoPlayer) Engine** with `MediaSessionService` foreground playback & large 15–50s smooth buffer (zero distortion, zero crackling!)
-            - **REAL Hardware Android DSP Equalizer** (`Equalizer` + **Bass Boost** + **Spatial Virtualizer** attached directly to ExoPlayer's audio session!)
-            - **Pure Clean Bypass** at Flat / 1.0× speed — zero Sonic pitch-shifter distortion
-            - **Silky Full-Screen Gradient Aura** — zero hard rotating circles!
-            - **4-Tab Layout:** `Home` | `Explore` (Week/Month/All-Time charts, 12 Moods, 27 Genres) | `Search` (with Load More + Official YouTube Music shortcut) | `Library`
-            - **Full Settings Suite:** Dynamic Art / SurByte Red / AMOLED Pure Black, Compact Rows, Hardware EQ, Bass Boost, Virtualizer, Skip Silence, Lyrics Font Size, **ListenBrainz Scrobbling**, In-App GitHub Updater, Library Stats, Reset
-            - **Apple-style Synced Lyrics (`LRCLIB`)** with tap-to-seek & auto-scroll
-            - **Developer Card:** Prince Dev (`@princedev4`) — GitHub & LinkedIn
+            ### Highlights
+            - **Living Ambient Radial Mesh Aura (`MotionAuraBackground`)** — smoothly drifts & crossfades colors with the active song (zero hard circles, 100% opaque on Now Playing)
+            - **Liquid Frosted-Glass Floating Dock & MiniPlayer** — specular glass rims, animated active pill, smooth tab transitions (`AnimatedContent`), slide-up sheets (`AnimatedVisibility`)
+            - **Modern Now Playing Screen** — opaque dynamic gradient, zero background bleed-through or scroll leak, chunky rounded-square controls, slim custom seek bar, `-15s` / speed / `+30s`, foreground **Sleep Timer** with live `MM:SS` countdown & picker dialog
+            - **Clean Grouped Dark Settings** — live `Search settings`, animated sub-pages, `BackHandler` fix (edge-swipe never kills the app)
+            - **Clean Search History UI** — pill search bar, vertical history with per-item `×` & `↖`, **Full Songs Only** default (`Audius HD`, `Jamendo`, `Local MediaStore`, `Subsonic/Navidrome`, optional `30s Previews` + official YouTube Embed player)
+            - **Hardware DSP Equalizer + Bass Boost + Spatial Virtualizer** + synced **LRCLIB** lyrics + **Replay** stats + **Backup/Restore**
           files: ${{ steps.pkg.outputs.apk_file }}
           make_latest: 'true'

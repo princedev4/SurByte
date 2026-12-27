@@ -95,6 +95,7 @@ import com.surbyte.music.model.RepeatMode
 import com.surbyte.music.model.Track
 import com.surbyte.music.state.UiState
 import com.surbyte.music.ui.components.EqBars
+import com.surbyte.music.ui.components.MotionAuraBackground
 import com.surbyte.music.ui.components.TrackArtwork
 import com.surbyte.music.ui.components.formatDuration
 import com.surbyte.music.ui.theme.SurByteColors
@@ -165,17 +166,11 @@ fun NowPlayingScreen(
         else -> "Audius HD"
     }
 
-    // 100% OPAQUE solid base layer + smooth atmospheric gradient (ZERO bleed-through!)
-    val baseOpaque = if (state.settings.amoledBlack) Color.Black else Color(0xFF0E1014)
-    val topGlow = track.accentColor.copy(alpha = if (state.settings.amoledBlack) 0.36f else 0.48f)
-    val midGlow = track.secondaryColor.copy(alpha = if (state.settings.amoledBlack) 0.50f else 0.88f)
-    val bottomOpaque = if (state.settings.amoledBlack) Color.Black else Color(0xFF0F1316)
-
+    // 100% OPAQUE living radial aura background (ZERO Home page bleed-through!)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(baseOpaque)
-            .background(Brush.verticalGradient(listOf(topGlow, midGlow, bottomOpaque)))
+            .background(if (state.settings.amoledBlack) Color.Black else Color(0xFF0A0A10))
             // Swallow ALL taps, presses & vertical drags so HomeScreen behind NEVER scrolls!
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -186,6 +181,13 @@ fun NowPlayingScreen(
                 detectVerticalDragGestures { change, _ -> change.consume() }
             },
     ) {
+        MotionAuraBackground(
+            accent = track.accentColor,
+            secondary = track.secondaryColor,
+            amoled = state.settings.amoledBlack,
+            isPlaying = state.isPlaying,
+            intensity = 1.0f,
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()

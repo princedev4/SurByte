@@ -274,10 +274,18 @@ fun FloatingMiniPlayer(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color(0xEB151521))
-            .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(20.dp))
+            .padding(horizontal = 14.dp, vertical = 7.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        track.secondaryColor.copy(alpha = 0.88f),
+                        Color(0xE8161722),
+                        Color(0xEE10111A),
+                    )
+                )
+            )
+            .border(1.dp, glassRimBrush(Color.White, 0.28f), RoundedCornerShape(26.dp))
             .clickable(onClick = onOpen)
     ) {
         Box(
@@ -290,13 +298,13 @@ fun FloatingMiniPlayer(
                 modifier = Modifier
                     .fillMaxWidth(progress)
                     .height(2.5.dp)
-                    .background(accent)
+                    .background(Color.White.copy(alpha = 0.92f))
             )
         }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 9.dp),
+                .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TrackArtwork(track = track, size = 44.dp, cornerRadius = 11.dp)
