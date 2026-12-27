@@ -33,6 +33,8 @@ import com.surbyte.music.model.UpdateInfo
 import com.surbyte.music.source.SourceHealth
 import com.surbyte.music.source.SourceRegistry
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -331,31 +333,51 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
             _state.update { it.copy(homeLoading = true, homeError = null) }
             runCatching {
                 if (genre == "All") {
-                    val shelves = if (_state.value.settings.audiusSourceEnabled) {
-                        AudiusApi.getHomeShelves()
-                    } else {
-                        HomeShelves()
-                    }
-                    val jamendoTrending = sources.jamendoSource.getTrending(_state.value.settings, "All", 16, "week")
-                    val itunesTrending = sources.itunesSource.getTrending(_state.value.settings, "All", 16, "week")
-                    val subsonicTrending = sources.subsonicSource.getTrending(_state.value.settings, "All", 12, "week")
-                    val merged = (itunesTrending + shelves.trending + jamendoTrending + subsonicTrending).distinctBy { it.id }
-                    val mergedHindi = (sources.itunesSource.getTrending(_state.value.settings, "Hindi", 12, "week") + shelves.hindi).distinctBy { it.id }
-                    val mergedPunjabi = (sources.itunesSource.getTrending(_state.value.settings, "Punjabi", 12, "week") + shelves.punjabi).distinctBy { it.id }
-                    val mergedPhonk = (sources.itunesSource.getTrending(_state.value.settings, "Phonk", 12, "week") + shelves.phonk).distinctBy { it.id }
-                    val mergedAllTime = (sources.itunesSource.getTrending(_state.value.settings, "All-Time Hits", 12, "allTime") + shelves.allTime).distinctBy { it.id }
-                    _state.update {
-                        it.copy(
-                            homeShelves = shelves.copy(
-                                trending = merged,
-                                hindi = mergedHindi,
-                                punjabi = mergedPunjabi,
-                                phonk = mergedPhonk,
-                                allTime = mergedAllTime,
-                            ),
-                            homeGenreTracks = emptyList(),
-                            homeLoading = false,
-                        )
+                    val s = _state.value.settings
+                    val shelves = if (s.audiusSourceEnabled) AudiusApi.getHomeShelves() else HomeShelves()
+                    coroutineScope {
+                        val jamendoD = async { sources.jamendoSource.getTrending(s, "All", 18, "week") }
+                        val itunesTopD = async { sources.itunesSource.getTrending(s, "All", 24, "week") }
+                        val subsonicD = async { sources.subsonicSource.getTrending(s, "All", 15, "week") }
+                        val bhojpuriD = async { sources.itunesSource.getTrending(s, "Bhojpuri", 24, "week") }
+                        val hindiD = async { sources.itunesSource.getTrending(s, "Bollywood", 24, "week") }
+                        val oldHindiD = async { sources.itunesSource.getTrending(s, "Old Hindi", 24, "allTime") }
+                        val punjabiD = async { sources.itunesSource.getTrending(s, "Punjabi", 24, "week") }
+                        val haryanviD = async { sources.itunesSource.getTrending(s, "Haryanvi", 20, "week") }
+                        val phonkD = async { sources.itunesSource.getTrending(s, "Phonk", 20, "week") }
+                        val southD = async { sources.itunesSource.getTrending(s, "South Indian", 20, "week") }
+                        val bhajanD = async { sources.itunesSource.getTrending(s, "Bhajan", 20, "week") }
+                        val allTimeD = async { sources.itunesSource.getTrending(s, "90s Hits", 24, "allTime") }
+
+                        val merged = (itunesTopD.await() + shelves.trending + jamendoD.await() + subsonicD.await()).distinctBy { it.id }
+                        val bhojpuriI = bhojpuriD.await()
+                        val hindiI = hindiD.await()
+                        val oldHindiI = oldHindiD.await()
+                        val punjabiI = punjabiD.await()
+                        val haryanviI = haryanviD.await()
+                        val phonkI = phonkD.await()
+                        val southI = southD.await()
+                        val bhajanI = bhajanD.await()
+                        val allTimeI = allTimeD.await()
+
+                        _state.update {
+                            it.copy(
+                                homeShelves = shelves.copy(
+                                    trending = merged,
+                                    bhojpuri = (bhojpuriI + shelves.bhojpuri).distinctBy { t -> t.id },
+                                    hindi = (hindiI + shelves.hindi).distinctBy { t -> t.id },
+                                    oldHindi = (oldHindiI + shelves.oldHindi).distinctBy { t -> t.id },
+                                    punjabi = (punjabiI + shelves.punjabi).distinctBy { t -> t.id },
+                                    haryanvi = (haryanviI + shelves.haryanvi).distinctBy { t -> t.id },
+                                    phonk = (phonkI + shelves.phonk).distinctBy { t -> t.id },
+                                    south = southI.distinctBy { t -> t.id },
+                                    bhajan = bhajanI.distinctBy { t -> t.id },
+                                    allTime = (allTimeI + shelves.allTime).distinctBy { t -> t.id },
+                                ),
+                                homeGenreTracks = emptyList(),
+                                homeLoading = false,
+                            )
+                        }
                     }
                 } else {
                     val list = sources.getTrendingAll(_state.value.settings, genre, 35, "week")

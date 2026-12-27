@@ -141,9 +141,14 @@ data class ReplayStats(
 
 data class HomeShelves(
     val trending: List<Track> = emptyList(),
+    val bhojpuri: List<Track> = emptyList(),
     val phonk: List<Track> = emptyList(),
     val hindi: List<Track> = emptyList(),
+    val oldHindi: List<Track> = emptyList(),
     val punjabi: List<Track> = emptyList(),
+    val haryanvi: List<Track> = emptyList(),
+    val south: List<Track> = emptyList(),
+    val bhajan: List<Track> = emptyList(),
     val allTime: List<Track> = emptyList(),
 )
 
@@ -157,26 +162,29 @@ data class MoodCard(
 
 object AppCatalog {
     val GENRES = listOf(
-        "All", "Trending", "All-Time Hits", "Phonk", "Brazilian Phonk",
-        "Hindi", "Bollywood", "Punjabi", "Hip-Hop/Rap", "Electronic",
-        "Pop", "Lo-Fi", "Rock", "R&B/Soul", "Trap", "House",
+        "All", "Trending", "Bhojpuri", "Bollywood", "Hindi", "Old Hindi",
+        "90s Hits", "Punjabi", "Haryanvi", "Phonk", "Brazilian Phonk",
+        "South Indian", "Bhajan", "Party / DJ", "All-Time Hits", "Hip-Hop/Rap",
+        "Electronic", "Pop", "Lo-Fi", "Rock", "R&B/Soul", "Trap", "House",
         "Deep House", "Synthwave", "Workout", "Romantic",
         "Acoustic", "Indie", "Ambient", "Metal", "Jazz", "Classical", "Soundtrack"
     )
 
     val MOODS = listOf(
+        MoodCard("bhojpuri", "Bhojpuri Hits", "bhojpuri pawan singh khesari lal", 0xFFDC2626, 0xFF9A3412),
+        MoodCard("latest_hindi", "Latest Bollywood", "latest bollywood hindi songs 2025", 0xFFBE185D, 0xFF4C1D95),
+        MoodCard("old_hindi", "Old Hindi Classics", "kishore kumar lata mangeshkar old hindi", 0xFF92400E, 0xFF451A03),
+        MoodCard("90s_hindi", "90s Bollywood", "90s hindi hits kumar sanu alka yagnik", 0xFFB45309, 0xFF831843),
+        MoodCard("punjabi", "Punjabi Hits", "punjabi hits sidhu moose wala", 0xFFC2410C, 0xFF7C2D12),
+        MoodCard("haryanvi", "Haryanvi Beats", "haryanvi songs dhanda nyoliwala", 0xFF0F766E, 0xFF1E3A8A),
         MoodCard("phonk", "Phonk & Drift", "phonk drift", 0xFF7F1D1D, 0xFF1E1B4B),
         MoodCard("brphonk", "Brazilian Phonk", "brazilian phonk", 0xFF9D174D, 0xFF4C1D95),
-        MoodCard("hindi", "Hindi & Bollywood", "hindi bollywood", 0xFFB45309, 0xFF831843),
-        MoodCard("punjabi", "Punjabi Hits", "punjabi", 0xFFC2410C, 0xFF7C2D12),
-        MoodCard("lofi", "Chill & Lo-Fi", "lofi chill", 0xFF1E3A8A, 0xFF312E81),
-        MoodCard("edm", "Electronic / EDM", "electronic edm", 0xFF6D28D9, 0xFFBE185D),
-        MoodCard("hiphop", "Hip-Hop & Trap", "hip hop trap", 0xFF3F3F46, 0xFF78350F),
+        MoodCard("south", "South Indian Hits", "tamil telugu hit songs anirudh", 0xFF1D4ED8, 0xFF581C87),
+        MoodCard("bhajan", "Bhajan & Devotional", "hindi bhajan devotional aarti", 0xFFEA580C, 0xFF78350F),
+        MoodCard("lofi", "Chill & Lo-Fi", "hindi lofi chill", 0xFF1E3A8A, 0xFF312E81),
         MoodCard("gym", "Gym & Energy", "gym bass workout", 0xFF991B1B, 0xFF701A75),
-        MoodCard("focus", "Deep Focus", "ambient focus", 0xFF065F46, 0xFF134E4A),
-        MoodCard("indie", "Indie Vibes", "indie", 0xFF155E75, 0xFF1E40AF),
-        MoodCard("rnb", "Late Night R&B", "r&b soul", 0xFF4C1D95, 0xFF0F172A),
-        MoodCard("synth", "Synthwave", "synthwave retrowave", 0xFFBE185D, 0xFF1D4ED8),
+        MoodCard("hiphop", "Hip-Hop & Trap", "indian hip hop rap trap", 0xFF3F3F46, 0xFF78350F),
+        MoodCard("edm", "Party & DJ Mix", "bollywood dj remix party", 0xFF6D28D9, 0xFFBE185D),
     )
 
     private val SWATCHES = listOf(

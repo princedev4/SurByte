@@ -34,6 +34,13 @@ object AudiusApi {
         .build()
 
     private val SEARCH_CATEGORIES = mapOf(
+        "Bhojpuri" to "bhojpuri song",
+        "Haryanvi" to "haryanvi song",
+        "Old Hindi" to "old hindi classic song",
+        "90s Hits" to "90s hindi bollywood song",
+        "South Indian" to "tamil telugu song",
+        "Bhajan" to "bhajan devotional hindi",
+        "Party / DJ" to "bollywood dj remix",
         "Phonk" to "phonk drift phonk",
         "Brazilian Phonk" to "brazilian phonk funk",
         "Hindi" to "hindi song",
@@ -175,20 +182,35 @@ object AudiusApi {
 
     suspend fun getHomeShelves(): HomeShelves = coroutineScope {
         val trendingD = async { runCatching { getTrending("All", 45, "week") }.getOrDefault(emptyList()) }
+        val bhojpuriD = async { runCatching { search("bhojpuri song", 20, 0) }.getOrDefault(emptyList()) }
         val phonkD = async { runCatching { search("phonk drift", 20, 0) }.getOrDefault(emptyList()) }
         val hindiD = async { runCatching { search("hindi bollywood song", 20, 0) }.getOrDefault(emptyList()) }
+        val oldHindiD = async { runCatching { search("old hindi classic", 20, 0) }.getOrDefault(emptyList()) }
         val punjabiD = async { runCatching { search("punjabi song", 20, 0) }.getOrDefault(emptyList()) }
+        val haryanviD = async { runCatching { search("haryanvi song", 15, 0) }.getOrDefault(emptyList()) }
         val allTimeD = async { runCatching { getTrending("All-Time Hits", 20, "allTime") }.getOrDefault(emptyList()) }
 
         val trending = trendingD.await()
+        val bhojpuri = bhojpuriD.await()
         val phonk = phonkD.await()
         val hindi = hindiD.await()
+        val oldHindi = oldHindiD.await()
         val punjabi = punjabiD.await()
+        val haryanvi = haryanviD.await()
         val allTime = allTimeD.await()
 
-        if (trending.isEmpty() && phonk.isEmpty() && hindi.isEmpty()) {
+        if (trending.isEmpty() && phonk.isEmpty() && hindi.isEmpty() && bhojpuri.isEmpty()) {
             throw RuntimeException("Unable to load music catalog. Check your internet connection.")
         }
-        HomeShelves(trending, phonk, hindi, punjabi, allTime)
+        HomeShelves(
+            trending = trending,
+            bhojpuri = bhojpuri,
+            phonk = phonk,
+            hindi = hindi,
+            oldHindi = oldHindi,
+            punjabi = punjabi,
+            haryanvi = haryanvi,
+            allTime = allTime,
+        )
     }
 }

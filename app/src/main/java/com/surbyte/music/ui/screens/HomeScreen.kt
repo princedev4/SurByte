@@ -308,14 +308,14 @@ fun HomeScreen(
 
             // Curated Shelves on All
             if (state.selectedHomeGenre == "All") {
-                if (state.homeShelves.phonk.isNotEmpty()) {
+                if (state.homeShelves.bhojpuri.isNotEmpty()) {
                     item {
-                        TrackShelf("Phonk & Drift Beats", state.homeShelves.phonk, state.currentTrack?.id, state.isPlaying, accent, onPlay = onPlay)
+                        TrackShelf("Bhojpuri Hits (Pawan, Khesari & More)", state.homeShelves.bhojpuri, state.currentTrack?.id, state.isPlaying, accent, onPlay = onPlay)
                     }
                 }
                 if (state.homeShelves.hindi.isNotEmpty()) {
                     item {
-                        TrackShelf("Hindi & Bollywood Vibes", state.homeShelves.hindi, state.currentTrack?.id, state.isPlaying, accent, onPlay = onPlay)
+                        TrackShelf("Latest Hindi & Bollywood", state.homeShelves.hindi, state.currentTrack?.id, state.isPlaying, accent, onPlay = onPlay)
                     }
                 }
                 if (state.homeShelves.punjabi.isNotEmpty()) {
@@ -323,9 +323,34 @@ fun HomeScreen(
                         TrackShelf("Punjabi Hits", state.homeShelves.punjabi, state.currentTrack?.id, state.isPlaying, accent, onPlay = onPlay)
                     }
                 }
+                if (state.homeShelves.oldHindi.isNotEmpty()) {
+                    item {
+                        TrackShelf("Old Hindi Classics", state.homeShelves.oldHindi, state.currentTrack?.id, state.isPlaying, accent, onPlay = onPlay)
+                    }
+                }
+                if (state.homeShelves.haryanvi.isNotEmpty()) {
+                    item {
+                        TrackShelf("Haryanvi Hits", state.homeShelves.haryanvi, state.currentTrack?.id, state.isPlaying, accent, onPlay = onPlay)
+                    }
+                }
+                if (state.homeShelves.phonk.isNotEmpty()) {
+                    item {
+                        TrackShelf("Phonk & Drift Beats", state.homeShelves.phonk, state.currentTrack?.id, state.isPlaying, accent, onPlay = onPlay)
+                    }
+                }
+                if (state.homeShelves.south.isNotEmpty()) {
+                    item {
+                        TrackShelf("South Indian Hits", state.homeShelves.south, state.currentTrack?.id, state.isPlaying, accent, onPlay = onPlay)
+                    }
+                }
+                if (state.homeShelves.bhajan.isNotEmpty()) {
+                    item {
+                        TrackShelf("Bhajan & Devotional", state.homeShelves.bhajan, state.currentTrack?.id, state.isPlaying, accent, onPlay = onPlay)
+                    }
+                }
                 if (state.homeShelves.allTime.isNotEmpty()) {
                     item {
-                        TrackShelf("All-Time Legends", state.homeShelves.allTime, state.currentTrack?.id, state.isPlaying, accent, onPlay = onPlay)
+                        TrackShelf("90s & All-Time Legends", state.homeShelves.allTime, state.currentTrack?.id, state.isPlaying, accent, onPlay = onPlay)
                     }
                 }
             }
