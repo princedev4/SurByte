@@ -171,12 +171,12 @@ object AppCatalog {
     )
 
     val MOODS = listOf(
-        MoodCard("bhojpuri", "Bhojpuri Hits", "bhojpuri pawan singh khesari lal", 0xFFDC2626, 0xFF9A3412),
-        MoodCard("latest_hindi", "Latest Bollywood", "latest bollywood hindi songs 2025", 0xFFBE185D, 0xFF4C1D95),
-        MoodCard("old_hindi", "Old Hindi Classics", "kishore kumar lata mangeshkar old hindi", 0xFF92400E, 0xFF451A03),
-        MoodCard("90s_hindi", "90s Bollywood", "90s hindi hits kumar sanu alka yagnik", 0xFFB45309, 0xFF831843),
-        MoodCard("punjabi", "Punjabi Hits", "punjabi hits sidhu moose wala", 0xFFC2410C, 0xFF7C2D12),
-        MoodCard("haryanvi", "Haryanvi Beats", "haryanvi songs dhanda nyoliwala", 0xFF0F766E, 0xFF1E3A8A),
+        MoodCard("bhojpuri", "Bhojpuri Hits", "bhojpuri", 0xFFDC2626, 0xFF9A3412),
+        MoodCard("latest_hindi", "Latest Bollywood", "bollywood", 0xFFBE185D, 0xFF4C1D95),
+        MoodCard("old_hindi", "Old Hindi Classics", "old hindi", 0xFF92400E, 0xFF451A03),
+        MoodCard("90s_hindi", "90s Bollywood", "90s hindi", 0xFFB45309, 0xFF831843),
+        MoodCard("punjabi", "Punjabi Hits", "punjabi", 0xFFC2410C, 0xFF7C2D12),
+        MoodCard("haryanvi", "Haryanvi Beats", "haryanvi", 0xFF0F766E, 0xFF1E3A8A),
         MoodCard("phonk", "Phonk & Drift", "phonk drift", 0xFF7F1D1D, 0xFF1E1B4B),
         MoodCard("brphonk", "Brazilian Phonk", "brazilian phonk", 0xFF9D174D, 0xFF4C1D95),
         MoodCard("south", "South Indian Hits", "tamil telugu hit songs anirudh", 0xFF1D4ED8, 0xFF581C87),

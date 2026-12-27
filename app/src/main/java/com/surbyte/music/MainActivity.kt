@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -132,9 +133,24 @@ private fun SurByteRoot(
 ) {
     val state by vm.state.collectAsState()
     val context = LocalContext.current
+    val activity = context as? ComponentActivity
     val accent = state.accentColor
     val ambientTop = if (state.settings.amoledBlack) Color.Black else (state.currentTrack?.secondaryColor ?: Color(0xFF280E18))
     val baseBg = if (state.settings.amoledBlack) Color.Black else SurByteColors.Bg
+
+    // Fix: Android edge-swipe / back button no longer kills the whole app!
+    BackHandler {
+        when {
+            state.playlistSheetOpen -> vm.closePlaylistSheet()
+            state.updatePopupOpen -> vm.closeUpdatePopup()
+            state.youtubeEmbedTrack != null -> vm.closeYouTubeEmbed()
+            state.settingsOpen -> vm.setSettingsOpen(false)
+            state.nowPlayingOpen -> vm.setNowPlayingOpen(false)
+            state.activeTab != AppTab.HOME -> vm.setTab(AppTab.HOME)
+            state.isPlaying -> activity?.moveTaskToBack(true)
+            else -> activity?.moveTaskToBack(true)
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -302,6 +318,7 @@ private fun SurByteRoot(
                 onExportBackup = vm::exportBackupJson,
                 onImportBackup = vm::importBackupJson,
                 onCheckSources = vm::runSourceHealthChecks,
+                onOpenLocalLibrary = { vm.setTab(AppTab.LIBRARY) },
             )
         }
 

@@ -349,7 +349,7 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
                         val bhajanD = async { sources.itunesSource.getTrending(s, "Bhajan", 20, "week") }
                         val allTimeD = async { sources.itunesSource.getTrending(s, "90s Hits", 24, "allTime") }
 
-                        val merged = (itunesTopD.await() + shelves.trending + jamendoD.await() + subsonicD.await()).distinctBy { it.id }
+                        val merged = (shelves.trending + jamendoD.await() + subsonicD.await() + itunesTopD.await()).distinctBy { it.id }
                         val bhojpuriI = bhojpuriD.await()
                         val hindiI = hindiD.await()
                         val oldHindiI = oldHindiD.await()
@@ -364,15 +364,15 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
                             it.copy(
                                 homeShelves = shelves.copy(
                                     trending = merged,
-                                    bhojpuri = (bhojpuriI + shelves.bhojpuri).distinctBy { t -> t.id },
-                                    hindi = (hindiI + shelves.hindi).distinctBy { t -> t.id },
-                                    oldHindi = (oldHindiI + shelves.oldHindi).distinctBy { t -> t.id },
-                                    punjabi = (punjabiI + shelves.punjabi).distinctBy { t -> t.id },
-                                    haryanvi = (haryanviI + shelves.haryanvi).distinctBy { t -> t.id },
-                                    phonk = (phonkI + shelves.phonk).distinctBy { t -> t.id },
+                                    bhojpuri = (shelves.bhojpuri + bhojpuriI).distinctBy { t -> t.id },
+                                    hindi = (shelves.hindi + hindiI).distinctBy { t -> t.id },
+                                    oldHindi = (shelves.oldHindi + oldHindiI).distinctBy { t -> t.id },
+                                    punjabi = (shelves.punjabi + punjabiI).distinctBy { t -> t.id },
+                                    haryanvi = (shelves.haryanvi + haryanviI).distinctBy { t -> t.id },
+                                    phonk = (shelves.phonk + phonkI).distinctBy { t -> t.id },
                                     south = southI.distinctBy { t -> t.id },
                                     bhajan = bhajanI.distinctBy { t -> t.id },
-                                    allTime = (allTimeI + shelves.allTime).distinctBy { t -> t.id },
+                                    allTime = (shelves.allTime + allTimeI).distinctBy { t -> t.id },
                                 ),
                                 homeGenreTracks = emptyList(),
                                 homeLoading = false,

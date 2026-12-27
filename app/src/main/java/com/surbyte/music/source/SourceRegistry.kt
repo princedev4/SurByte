@@ -37,7 +37,18 @@ class SourceRegistry(context: Context) {
         offset: Int = 0,
     ): List<Track> = coroutineScope {
         val enabled = activeSources.filter { it.isEnabled(settings) && it.isConfigured(settings) }
-        val lists = enabled.map { src ->
+        val ordered = enabled.sortedBy { src ->
+            when (src.id) {
+                "local" -> 0
+                "subsonic" -> 1
+                "audius" -> 2
+                "jamendo" -> 3
+                "youtube" -> 4
+                "itunes" -> 5 // 30s previews appear after full-length sources!
+                else -> 6
+            }
+        }
+        val lists = ordered.map { src ->
             async {
                 runCatching { src.search(settings, query, limitPerSource, offset) }
                     .getOrDefault(emptyList())
@@ -63,7 +74,7 @@ class SourceRegistry(context: Context) {
         limitPerSource: Int = 25,
         time: String = "week",
     ): List<Track> = coroutineScope {
-        val onlineAudio = listOf(itunesSource, audiusSource, jamendoSource, subsonicSource)
+        val onlineAudio = listOf(subsonicSource, audiusSource, jamendoSource, itunesSource)
             .filter { it.isEnabled(settings) && it.isConfigured(settings) }
         val lists = onlineAudio.map { src ->
             async {
