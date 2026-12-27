@@ -2,6 +2,9 @@ package com.surbyte.music.media
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -43,6 +46,48 @@ class SurBytePlaybackService : MediaSessionService() {
 
         @Volatile
         var playerRef: ExoPlayer? = null
+
+        private val mainHandler = Handler(Looper.getMainLooper())
+        private var sleepRunnable: Runnable? = null
+
+        @Volatile
+        var sleepEndsAtElapsedMs: Long = 0L
+
+        @Volatile
+        var sleepStopAfterTrack: Boolean = false
+
+        fun scheduleSleepTimer(minutes: Int) {
+            cancelSleepTimer()
+            if (minutes <= 0) return
+            val delayMs = minutes * 60_000L
+            sleepEndsAtElapsedMs = SystemClock.elapsedRealtime() + delayMs
+            sleepStopAfterTrack = false
+            val r = Runnable {
+                sleepEndsAtElapsedMs = 0L
+                sleepRunnable = null
+                playerRef?.pause()
+            }
+            sleepRunnable = r
+            mainHandler.postDelayed(r, delayMs)
+        }
+
+        fun setStopAfterTrack(enabled: Boolean) {
+            cancelSleepTimer()
+            sleepStopAfterTrack = enabled
+        }
+
+        fun cancelSleepTimer() {
+            sleepRunnable?.let { mainHandler.removeCallbacks(it) }
+            sleepRunnable = null
+            sleepEndsAtElapsedMs = 0L
+            sleepStopAfterTrack = false
+        }
+
+        fun remainingSleepSeconds(): Int {
+            val end = sleepEndsAtElapsedMs
+            if (end <= 0L) return 0
+            return ((end - SystemClock.elapsedRealtime()) / 1000L).toInt().coerceAtLeast(0)
+        }
     }
 
     @OptIn(UnstableApi::class)
@@ -93,6 +138,20 @@ class SurBytePlaybackService : MediaSessionService() {
         fxController = audioFx
 
         player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (sleepStopAfterTrack && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                    sleepStopAfterTrack = false
+                    player.pause()
+                }
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED && sleepStopAfterTrack) {
+                    sleepStopAfterTrack = false
+                    player.pause()
+                }
+            }
+
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 if (audioSessionId != 0) {
                     audioFx.attach(audioSessionId)
@@ -135,6 +194,7 @@ class SurBytePlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        cancelSleepTimer()
         playerRef = null
         fxController = null
         audioFx.release()

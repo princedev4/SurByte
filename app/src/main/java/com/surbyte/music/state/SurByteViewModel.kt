@@ -77,6 +77,7 @@ data class UiState(
     val playbackError: String? = null,
 
     val sleepMinutesLeft: Int? = null,
+    val sleepSecondsLeft: Int = 0,
     val stopAfterTrack: Boolean = false,
 
     val lyrics: LyricsResult = LyricsResult(),
@@ -280,11 +281,16 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
                 if (ctrl != null) {
                     val pos = ctrl.currentPosition.coerceAtLeast(0L)
                     val dur = ctrl.duration.takeIf { it > 0 } ?: ((_state.value.currentTrack?.durationSec ?: 0) * 1000L)
+                    val sleepSecs = SurBytePlaybackService.remainingSleepSeconds()
+                    val sleepStop = SurBytePlaybackService.sleepStopAfterTrack
                     _state.update {
                         it.copy(
                             positionMs = pos,
                             durationMs = dur,
                             isPlaying = ctrl.isPlaying,
+                            sleepSecondsLeft = sleepSecs,
+                            sleepMinutesLeft = if (sleepSecs > 0) ((sleepSecs + 59) / 60) else null,
+                            stopAfterTrack = sleepStop,
                         )
                     }
                     // Periodically persist playback position every 5s
@@ -681,27 +687,29 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
     fun setSleepTimer(minutes: Int) {
         sleepJob?.cancel()
         if (minutes <= 0) {
-            _state.update { it.copy(sleepMinutesLeft = null) }
+            SurBytePlaybackService.cancelSleepTimer()
+            _state.update { it.copy(sleepMinutesLeft = null, sleepSecondsLeft = 0, stopAfterTrack = false) }
             return
         }
-        _state.update { it.copy(sleepMinutesLeft = minutes, stopAfterTrack = false) }
-        sleepJob = viewModelScope.launch {
-            var left = minutes
-            while (left > 0) {
-                delay(60_000L)
-                left -= 1
-                _state.update { it.copy(sleepMinutesLeft = if (left > 0) left else null) }
-            }
-            controller?.pause()
+        SurBytePlaybackService.scheduleSleepTimer(minutes)
+        _state.update {
+            it.copy(
+                sleepMinutesLeft = minutes,
+                sleepSecondsLeft = minutes * 60,
+                stopAfterTrack = false,
+            )
         }
     }
 
     fun setStopAfterTrack(enabled: Boolean) {
-        if (enabled) {
-            sleepJob?.cancel()
-            _state.update { it.copy(stopAfterTrack = true, sleepMinutesLeft = null) }
-        } else {
-            _state.update { it.copy(stopAfterTrack = false) }
+        sleepJob?.cancel()
+        SurBytePlaybackService.setStopAfterTrack(enabled)
+        _state.update {
+            it.copy(
+                stopAfterTrack = enabled,
+                sleepMinutesLeft = null,
+                sleepSecondsLeft = 0,
+            )
         }
     }
 

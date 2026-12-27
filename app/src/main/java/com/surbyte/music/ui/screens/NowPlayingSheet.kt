@@ -61,7 +61,7 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GraphicEq
-import androidx.compose.material.icons.outlined.Lyrics
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,6 +70,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -127,10 +128,15 @@ fun NowPlayingScreen(
     val accent = state.accentColor
     var panel by remember { mutableStateOf("art") } // art | lyrics | queue | audio
     var scrubbing by remember { mutableStateOf<Float?>(null) }
+    var sleepDialogOpen by remember { mutableStateOf(false) }
 
-    // Swipe-back closes sub-panels first, then collapses Now Playing to MiniPlayer
+    // Swipe-back closes dialogs / sub-panels first, then collapses Now Playing to MiniPlayer
     BackHandler {
-        if (panel != "art") panel = "art" else onDismiss()
+        when {
+            sleepDialogOpen -> sleepDialogOpen = false
+            panel != "art" -> panel = "art"
+            else -> onDismiss()
+        }
     }
 
     val artScale by animateFloatAsState(
@@ -557,6 +563,7 @@ fun NowPlayingScreen(
                     .fillMaxWidth()
                     .padding(bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
                     modifier = Modifier
@@ -588,6 +595,25 @@ fun NowPlayingScreen(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                     )
+                }
+
+                // Live Sleep Timer countdown pill whenever active!
+                if (state.sleepSecondsLeft > 0 || state.stopAfterTrack) {
+                    val m = state.sleepSecondsLeft / 60
+                    val sec = state.sleepSecondsLeft % 60
+                    val label = if (state.stopAfterTrack) "End of track" else "%d:%02d".format(m, sec)
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .clickable { sleepDialogOpen = true }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(Icons.Filled.Bedtime, contentDescription = null, tint = Color.Black, modifier = Modifier.size(13.dp))
+                        Text(label, color = Color.Black, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
+                    }
                 }
             }
 
@@ -816,16 +842,8 @@ fun NowPlayingScreen(
                     BottomRoundIcon(
                         icon = Icons.Filled.Bedtime,
                         contentDescription = "Sleep Timer",
-                        active = state.sleepMinutesLeft != null || state.stopAfterTrack,
-                        onClick = {
-                            val next = when {
-                                state.sleepMinutesLeft == null && !state.stopAfterTrack -> 15
-                                state.sleepMinutesLeft == 15 -> 30
-                                state.sleepMinutesLeft == 30 -> 60
-                                else -> 0
-                            }
-                            onSleepTimer(next)
-                        },
+                        active = state.sleepSecondsLeft > 0 || state.stopAfterTrack,
+                        onClick = { sleepDialogOpen = true },
                     )
                     BottomRoundIcon(
                         icon = Icons.Filled.Shuffle,
@@ -859,6 +877,65 @@ fun NowPlayingScreen(
                 }
             }
         }
+    }
+
+    if (sleepDialogOpen) {
+        val statusText = when {
+            state.stopAfterTrack -> "Will pause at end of this track"
+            state.sleepSecondsLeft > 0 -> {
+                val m = state.sleepSecondsLeft / 60
+                val sec = state.sleepSecondsLeft % 60
+                "Stopping in %d:%02d".format(m, sec)
+            }
+            else -> "Pause playback automatically"
+        }
+        AlertDialog(
+            onDismissRequest = { sleepDialogOpen = false },
+            containerColor = Color(0xFF171821),
+            title = {
+                Column {
+                    Text("Sleep Timer", color = Color.White, fontWeight = FontWeight.ExtraBold)
+                    Text(statusText, color = Color(0xFF9EA2B3), fontSize = 12.5.sp)
+                }
+            },
+            text = {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0 to "Off", 1 to "1 min", 5 to "5 min", 10 to "10 min", 15 to "15 min", 30 to "30 min", 45 to "45 min", 60 to "60 min").forEach { (mins, lbl) ->
+                        val active = (mins == 0 && state.sleepSecondsLeft == 0 && !state.stopAfterTrack) ||
+                            (mins > 0 && state.sleepMinutesLeft == mins)
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (active) Color.White else Color(0x22FFFFFF))
+                                .clickable {
+                                    onSleepTimer(mins)
+                                    sleepDialogOpen = false
+                                }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                        ) {
+                            Text(lbl, color = if (active) Color.Black else Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (state.stopAfterTrack) Color.White else Color(0x22FFFFFF))
+                            .clickable {
+                                onStopAfterTrack(!state.stopAfterTrack)
+                                sleepDialogOpen = false
+                            }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                    ) {
+                        Text("End of track", color = if (state.stopAfterTrack) Color.Black else Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { sleepDialogOpen = false }) {
+                    Text("Close", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+        )
     }
 }
 
