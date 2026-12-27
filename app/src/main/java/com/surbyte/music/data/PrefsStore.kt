@@ -119,7 +119,7 @@ class PrefsStore(context: Context) {
             defaultHomeGenre = o.optString("defaultHomeGenre", "All"),
             listenBrainzToken = o.optString("listenBrainzToken", ""),
             localSourceEnabled = o.optBoolean("localSourceEnabled", true),
-            itunesSourceEnabled = o.optBoolean("itunesSourceEnabled", true),
+            itunesSourceEnabled = o.optBoolean("itunesPreviewsEnabled_v26", false),
             audiusSourceEnabled = o.optBoolean("audiusSourceEnabled", true),
             jamendoSourceEnabled = o.optBoolean("jamendoSourceEnabled", true),
             jamendoClientId = o.optString("jamendoClientId", ""),
@@ -158,7 +158,7 @@ class PrefsStore(context: Context) {
             .put("defaultHomeGenre", s.defaultHomeGenre)
             .put("listenBrainzToken", s.listenBrainzToken)
             .put("localSourceEnabled", s.localSourceEnabled)
-            .put("itunesSourceEnabled", s.itunesSourceEnabled)
+            .put("itunesPreviewsEnabled_v26", s.itunesSourceEnabled)
             .put("audiusSourceEnabled", s.audiusSourceEnabled)
             .put("jamendoSourceEnabled", s.jamendoSourceEnabled)
             .put("jamendoClientId", s.jamendoClientId)

@@ -186,12 +186,15 @@ private fun SurByteRoot(
                     state = state,
                     onQueryChange = vm::updateSearchQuery,
                     onSubmitSearch = vm::addRecentSearch,
+                    onRemoveRecent = vm::removeRecentSearch,
                     onClearRecent = vm::clearRecentSearches,
+                    onTogglePreviews = vm::setIncludePreviews,
                     onLoadMore = vm::loadMoreSearch,
                     onPlay = vm::playTrack,
                     onToggleFav = vm::toggleFavorite,
                     onOpenPlaylist = vm::openPlaylistSheet,
                     onOpenYouTubeEmbed = { vid -> vm.openYouTubeVideo(vid) },
+                    onBack = { vm.setTab(AppTab.HOME) },
                 )
 
                 AppTab.LIBRARY -> LibraryScreen(

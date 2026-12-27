@@ -108,7 +108,7 @@ data class AppSettings(
     val listenBrainzToken: String = "",
     // Pluggable Music Source Architecture settings
     val localSourceEnabled: Boolean = true,
-    val itunesSourceEnabled: Boolean = true,
+    val itunesSourceEnabled: Boolean = false, // Full-length songs only by default (toggle on anytime for 30s previews)
     val audiusSourceEnabled: Boolean = true,
     val jamendoSourceEnabled: Boolean = true,
     val jamendoClientId: String = "",

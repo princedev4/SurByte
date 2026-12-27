@@ -515,6 +515,19 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
         store.saveRecentSearches(emptyList())
     }
 
+    fun removeRecentSearch(term: String) {
+        val next = _state.value.recentSearches.filterNot { it.equals(term, true) }
+        _state.update { it.copy(recentSearches = next) }
+        store.saveRecentSearches(next)
+    }
+
+    fun setIncludePreviews(enabled: Boolean) {
+        updateSettings { it.copy(itunesSourceEnabled = enabled) }
+        loadHome(_state.value.selectedHomeGenre)
+        val q = _state.value.searchQuery.trim()
+        if (q.isNotEmpty()) updateSearchQuery(q)
+    }
+
     fun playTrack(track: Track, list: List<Track> = listOf(track)) {
         if (track.sourceId == "youtube") {
             controller?.pause()
