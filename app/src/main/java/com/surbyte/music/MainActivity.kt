@@ -396,6 +396,8 @@ private fun SurByteRoot(
                 onExportBackup = vm::exportBackupJson,
                 onImportBackup = vm::importBackupJson,
                 onCheckSources = vm::runSourceHealthChecks,
+                onMoveSourcePriority = vm::moveSourcePriority,
+                onResetSourcePriority = vm::resetSourcePriority,
                 onOpenLocalLibrary = { vm.setTab(AppTab.LIBRARY) },
             )
         }

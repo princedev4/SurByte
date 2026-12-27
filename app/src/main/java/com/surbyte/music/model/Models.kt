@@ -23,9 +23,11 @@ data class Track(
     val secondaryColor: Color get() = Color(secondaryHex)
     val sourceBadge: String get() = when (sourceId) {
         "local" -> "LOCAL"
+        "jellyfin" -> "JELLYFIN"
+        "subsonic" -> "SERVER"
+        "custom" -> "PLUGIN"
         "itunes" -> "PREVIEW"
         "jamendo" -> "JAMENDO"
-        "subsonic" -> "SERVER"
         "youtube" -> "YT VIDEO"
         else -> "HD"
     }
@@ -106,8 +108,16 @@ data class AppSettings(
     val analyticsOptIn: Boolean = false,
     val defaultHomeGenre: String = "All",
     val listenBrainzToken: String = "",
-    // Pluggable Music Source Architecture settings
+    // Pluggable Music Source Architecture settings (Echo-style modular priority order)
+    val sourcePriority: List<String> = DEFAULT_SOURCE_PRIORITY,
     val localSourceEnabled: Boolean = true,
+    val jellyfinSourceEnabled: Boolean = false,
+    val jellyfinServerUrl: String = "",
+    val jellyfinApiKey: String = "",
+    val jellyfinUserId: String = "",
+    val customSourceEnabled: Boolean = false,
+    val customSourceName: String = "My Catalog",
+    val customSourceUrl: String = "",
     val itunesSourceEnabled: Boolean = false, // Full-length songs only by default (toggle on anytime for 30s previews)
     val audiusSourceEnabled: Boolean = true,
     val jamendoSourceEnabled: Boolean = true,
@@ -119,7 +129,20 @@ data class AppSettings(
     val youtubeSourceEnabled: Boolean = true,
     val youtubeApiKey: String = "",
     val excludedFolders: Set<String> = emptySet(),
-)
+) {
+    companion object {
+        val DEFAULT_SOURCE_PRIORITY = listOf(
+            "local",
+            "jellyfin",
+            "subsonic",
+            "custom",
+            "audius",
+            "jamendo",
+            "youtube",
+            "itunes",
+        )
+    }
+}
 
 data class UpdateInfo(
     val currentVersion: String,

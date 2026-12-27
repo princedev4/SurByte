@@ -38,6 +38,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
@@ -132,6 +134,8 @@ fun SettingsScreen(
     onExportBackup: () -> String,
     onImportBackup: (String) -> Boolean,
     onCheckSources: () -> Unit,
+    onMoveSourcePriority: (String, Int) -> Unit = { _, _ -> },
+    onResetSourcePriority: () -> Unit = {},
     onOpenLocalLibrary: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -498,15 +502,105 @@ fun SettingsScreen(
                 }
 
                 SettingsPage.SOURCES -> {
+                    val orderedIds = (s.sourcePriority + AppSettings.DEFAULT_SOURCE_PRIORITY).distinct()
+                    fun sourceTitle(id: String): String = when (id) {
+                        "local" -> "Local Device Music"
+                        "jellyfin" -> "Jellyfin Server"
+                        "subsonic" -> "Subsonic / Navidrome"
+                        "custom" -> s.customSourceName.ifBlank { "Custom JSON Plugin" }
+                        "audius" -> "Audius (Full-Length HD)"
+                        "jamendo" -> "Jamendo (Creative Commons)"
+                        "youtube" -> "YouTube (Official Embed)"
+                        "itunes" -> "iTunes (30s Previews)"
+                        else -> id
+                    }
+
                     SettingsCard(cardBg) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Extension Priority Order", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                                Text("Top sources appear first in Home & Search", color = Color(0xFF8B8B95), fontSize = 11.5.sp)
+                            }
+                            Text(
+                                "Reset",
+                                color = accent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clickable(onClick = onResetSourcePriority),
+                            )
+                        }
+                        orderedIds.forEachIndexed { idx, sid ->
+                            val health = state.sourceHealth.firstOrNull { it.sourceId == sid }
+                            val dotColor = when (health?.state) {
+                                SourceHealthState.READY -> Color(0xFF34D399)
+                                SourceHealthState.NEEDS_SETUP -> Color(0xFFF4B942)
+                                SourceHealthState.ERROR -> SurByteColors.Danger
+                                else -> Color(0xFF6B6B76)
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(Color(0x14FFFFFF))
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text("#${idx + 1}", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(sourceTitle(sid), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    health?.let { h ->
+                                        Text(
+                                            h.message + (h.latencyMs?.let { " • ${it}ms" } ?: ""),
+                                            color = Color(0xFF8B8B95),
+                                            fontSize = 10.5.sp,
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { onMoveSourcePriority(sid, -1) },
+                                    enabled = idx > 0,
+                                    modifier = Modifier.size(28.dp),
+                                ) {
+                                    Icon(Icons.Filled.ArrowUpward, contentDescription = "Move up", tint = if (idx > 0) Color.White else Color(0x44FFFFFF), modifier = Modifier.size(16.dp))
+                                }
+                                IconButton(
+                                    onClick = { onMoveSourcePriority(sid, 1) },
+                                    enabled = idx < orderedIds.lastIndex,
+                                    modifier = Modifier.size(28.dp),
+                                ) {
+                                    Icon(Icons.Filled.ArrowDownward, contentDescription = "Move down", tint = if (idx < orderedIds.lastIndex) Color.White else Color(0x44FFFFFF), modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(13.dp))
+                                .border(1.dp, accent, RoundedCornerShape(13.dp))
+                                .clickable(enabled = !state.checkingSources, onClick = onCheckSources)
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (state.checkingSources) CircularProgressIndicator(color = accent, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            else Text("Health Check All Extensions", color = accent, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+
+                    SettingsCard(cardBg) {
+                        SettingToggle("Local Device Music (MediaStore)", "MP3, FLAC, M4A, WAV & OGG on phone", s.localSourceEnabled, accent) { v ->
+                            onUpdateSettings { it.copy(localSourceEnabled = v) }
+                        }
                         SettingToggle("Audius (Full-Length HD)", "Free public catalog • No API key needed", s.audiusSourceEnabled, accent) { v ->
                             onUpdateSettings { it.copy(audiusSourceEnabled = v) }
                         }
-                        SettingToggle("Global Catalog (iTunes 30s Previews)", "Turn OFF to show only full-length songs", s.itunesSourceEnabled, accent) { v ->
+                        SettingToggle("Global Catalog (iTunes 30s Previews)", "Off = Full-length songs only", s.itunesSourceEnabled, accent) { v ->
                             onUpdateSettings { it.copy(itunesSourceEnabled = v) }
-                        }
-                        SettingToggle("Local Device Music (MediaStore)", "MP3, FLAC, M4A, WAV & OGG on phone", s.localSourceEnabled, accent) { v ->
-                            onUpdateSettings { it.copy(localSourceEnabled = v) }
                         }
                         SettingToggle("Jamendo (Creative Commons)", "600K+ legal full tracks via API v3.0", s.jamendoSourceEnabled, accent) { v ->
                             onUpdateSettings { it.copy(jamendoSourceEnabled = v) }
@@ -526,25 +620,35 @@ fun SettingsScreen(
                             modifier = Modifier.clickable { openUrl("https://developer.jamendo.com") },
                         )
                     }
+
                     SettingsCard(cardBg) {
-                        SettingToggle("YouTube (Official Embed Player)", "Paste any YouTube URL, or add free API v3 key", s.youtubeSourceEnabled, accent) { v ->
-                            onUpdateSettings { it.copy(youtubeSourceEnabled = v) }
+                        SettingToggle("Jellyfin Server (Native Audio)", "Stream your self-hosted FLAC/MP3 library", s.jellyfinSourceEnabled, accent) { v ->
+                            onUpdateSettings { it.copy(jellyfinSourceEnabled = v) }
                         }
                         OutlinedTextField(
-                            value = s.youtubeApiKey,
-                            onValueChange = { k -> onUpdateSettings { it.copy(youtubeApiKey = k) } },
-                            placeholder = { Text("Optional YouTube Data API v3 Key", color = SurByteColors.TextMuted) },
+                            value = s.jellyfinServerUrl,
+                            onValueChange = { u -> onUpdateSettings { it.copy(jellyfinServerUrl = u) } },
+                            placeholder = { Text("https://jellyfin.example.com", color = SurByteColors.TextMuted) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        Text(
-                            "Get free YouTube API Key",
-                            color = accent,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.clickable { openUrl("https://console.cloud.google.com/apis/library/youtube.googleapis.com") },
+                        OutlinedTextField(
+                            value = s.jellyfinApiKey,
+                            onValueChange = { k -> onUpdateSettings { it.copy(jellyfinApiKey = k) } },
+                            placeholder = { Text("Jellyfin API Key", color = SurByteColors.TextMuted) },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = s.jellyfinUserId,
+                            onValueChange = { u -> onUpdateSettings { it.copy(jellyfinUserId = u) } },
+                            placeholder = { Text("Optional User ID", color = SurByteColors.TextMuted) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
+
                     SettingsCard(cardBg) {
                         SettingToggle("Subsonic / Navidrome Server", "Stream personal full-length FLAC/MP3 server", s.subsonicSourceEnabled, accent) { v ->
                             onUpdateSettings { it.copy(subsonicSourceEnabled = v) }
@@ -572,47 +676,50 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
+
                     SettingsCard(cardBg) {
-                        Row(
+                        SettingToggle("Custom JSON Plugin (HTTPS Feed)", "Plug in any open/authorized JSON catalog", s.customSourceEnabled, accent) { v ->
+                            onUpdateSettings { it.copy(customSourceEnabled = v) }
+                        }
+                        OutlinedTextField(
+                            value = s.customSourceName,
+                            onValueChange = { n -> onUpdateSettings { it.copy(customSourceName = n) } },
+                            placeholder = { Text("Plugin Name (e.g. My Catalog)", color = SurByteColors.TextMuted) },
+                            singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("Source Health Check", color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .border(1.dp, accent, CircleShape)
-                                    .clickable(enabled = !state.checkingSources, onClick = onCheckSources)
-                                    .padding(horizontal = 13.dp, vertical = 6.dp),
-                            ) {
-                                if (state.checkingSources) CircularProgressIndicator(color = accent, modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                                else Text("Run Check", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            }
+                        )
+                        OutlinedTextField(
+                            value = s.customSourceUrl,
+                            onValueChange = { u -> onUpdateSettings { it.copy(customSourceUrl = u) } },
+                            placeholder = { Text("https://host/tracks.json?q={q}", color = SurByteColors.TextMuted) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            "Schema: { tracks: [{ id, title, artist, durationSec, artworkUrl, streamUrl }] }",
+                            color = Color(0xFF8B8B95),
+                            fontSize = 10.5.sp,
+                        )
+                    }
+
+                    SettingsCard(cardBg) {
+                        SettingToggle("YouTube (Official Embed Player)", "Paste any YouTube URL, or add free API v3 key", s.youtubeSourceEnabled, accent) { v ->
+                            onUpdateSettings { it.copy(youtubeSourceEnabled = v) }
                         }
-                        state.sourceHealth.forEach { h ->
-                            val statusColor = when (h.state) {
-                                SourceHealthState.READY -> Color(0xFF34D399)
-                                SourceHealthState.NEEDS_SETUP -> Color(0xFFF4B942)
-                                SourceHealthState.ERROR -> SurByteColors.Danger
-                                SourceHealthState.DISABLED -> SurByteColors.TextMuted
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0x10FFFFFF))
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(h.displayName, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                                    Text(h.message + (h.latencyMs?.let { " • ${it}ms" } ?: ""), color = SurByteColors.TextMuted, fontSize = 10.5.sp)
-                                }
-                                Text(h.state.name.replace("_", " "), color = statusColor, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
-                            }
-                        }
+                        OutlinedTextField(
+                            value = s.youtubeApiKey,
+                            onValueChange = { k -> onUpdateSettings { it.copy(youtubeApiKey = k) } },
+                            placeholder = { Text("Optional YouTube Data API v3 Key", color = SurByteColors.TextMuted) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            "Get free YouTube API Key",
+                            color = accent,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable { openUrl("https://console.cloud.google.com/apis/library/youtube.googleapis.com") },
+                        )
                     }
                 }
 

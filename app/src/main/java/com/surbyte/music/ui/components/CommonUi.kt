@@ -210,9 +210,11 @@ fun TrackRow(
                         .background(
                             when (track.sourceId) {
                                 "local" -> Color(0x3334D399)
+                                "jellyfin" -> Color(0x38A78BFA)
+                                "subsonic" -> Color(0x389B7CFF)
+                                "custom" -> Color(0x38EC4899)
                                 "itunes" -> Color(0x38F4B942)
                                 "jamendo" -> Color(0x3338BDF8)
-                                "subsonic" -> Color(0x389B7CFF)
                                 "youtube" -> Color(0x44FF334B)
                                 else -> Color(0x20FFFFFF)
                             }

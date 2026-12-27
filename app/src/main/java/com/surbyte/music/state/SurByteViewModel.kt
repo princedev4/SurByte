@@ -484,6 +484,23 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun moveSourcePriority(sourceId: String, delta: Int) {
+        updateSettings { s ->
+            val current = (s.sourcePriority + AppSettings.DEFAULT_SOURCE_PRIORITY).distinct().toMutableList()
+            val idx = current.indexOf(sourceId)
+            val target = idx + delta
+            if (idx >= 0 && target in current.indices) {
+                val item = current.removeAt(idx)
+                current.add(target, item)
+            }
+            s.copy(sourcePriority = current)
+        }
+    }
+
+    fun resetSourcePriority() {
+        updateSettings { it.copy(sourcePriority = AppSettings.DEFAULT_SOURCE_PRIORITY) }
+    }
+
     fun loadMoreSearch() {
         val st = _state.value
         val trimmed = st.searchQuery.trim()

@@ -118,7 +118,18 @@ class PrefsStore(context: Context) {
             analyticsOptIn = o.optBoolean("analyticsOptIn", false),
             defaultHomeGenre = o.optString("defaultHomeGenre", "All"),
             listenBrainzToken = o.optString("listenBrainzToken", ""),
+            sourcePriority = o.optJSONArray("sourcePriority")?.let { arr ->
+                val saved = (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+                (saved + AppSettings.DEFAULT_SOURCE_PRIORITY).distinct()
+            } ?: AppSettings.DEFAULT_SOURCE_PRIORITY,
             localSourceEnabled = o.optBoolean("localSourceEnabled", true),
+            jellyfinSourceEnabled = o.optBoolean("jellyfinSourceEnabled", false),
+            jellyfinServerUrl = o.optString("jellyfinServerUrl", ""),
+            jellyfinApiKey = o.optString("jellyfinApiKey", ""),
+            jellyfinUserId = o.optString("jellyfinUserId", ""),
+            customSourceEnabled = o.optBoolean("customSourceEnabled", false),
+            customSourceName = o.optString("customSourceName", "My Catalog"),
+            customSourceUrl = o.optString("customSourceUrl", ""),
             itunesSourceEnabled = o.optBoolean("itunesPreviewsEnabled_v26", false),
             audiusSourceEnabled = o.optBoolean("audiusSourceEnabled", true),
             jamendoSourceEnabled = o.optBoolean("jamendoSourceEnabled", true),
@@ -138,7 +149,10 @@ class PrefsStore(context: Context) {
     fun saveSettings(s: AppSettings) {
         val excl = JSONArray()
         s.excludedFolders.forEach { excl.put(it) }
+        val prioArr = JSONArray()
+        s.sourcePriority.forEach { prioArr.put(it) }
         val o = JSONObject()
+            .put("sourcePriority", prioArr)
             .put("accentMode", s.accentMode)
             .put("amoledBlack", s.amoledBlack)
             .put("compactRows", s.compactRows)
@@ -158,6 +172,13 @@ class PrefsStore(context: Context) {
             .put("defaultHomeGenre", s.defaultHomeGenre)
             .put("listenBrainzToken", s.listenBrainzToken)
             .put("localSourceEnabled", s.localSourceEnabled)
+            .put("jellyfinSourceEnabled", s.jellyfinSourceEnabled)
+            .put("jellyfinServerUrl", s.jellyfinServerUrl)
+            .put("jellyfinApiKey", s.jellyfinApiKey)
+            .put("jellyfinUserId", s.jellyfinUserId)
+            .put("customSourceEnabled", s.customSourceEnabled)
+            .put("customSourceName", s.customSourceName)
+            .put("customSourceUrl", s.customSourceUrl)
             .put("itunesPreviewsEnabled_v26", s.itunesSourceEnabled)
             .put("audiusSourceEnabled", s.audiusSourceEnabled)
             .put("jamendoSourceEnabled", s.jamendoSourceEnabled)

@@ -8,27 +8,36 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 
 /**
- * Central pluggable registry for all SurByte music sources.
- * Keeps UI, queue, lyrics, EQ, and Media3 playback fully independent from
- * individual provider APIs so adding new licensed sources later is zero-friction.
+ * Echo-inspired central pluggable Extension / Source Registry for SurByte.
+ * Respects user-configured [AppSettings.sourcePriority] across Home, Explore & Search
+ * while keeping UI, queue, lyrics, EQ, and Media3 playback 100% decoupled from provider APIs.
  */
 class SourceRegistry(context: Context) {
     val localSource = LocalMusicSource(context)
-    val itunesSource = ItunesCatalogSource()
+    val jellyfinSource = JellyfinMusicSource()
+    val subsonicSource = SubsonicMusicSource()
+    val customSource = CustomCatalogSource()
     val audiusSource = AudiusMusicSource()
     val jamendoSource = JamendoMusicSource()
-    val subsonicSource = SubsonicMusicSource()
     val youtubeSource = YouTubeOfficialSource()
+    val itunesSource = ItunesCatalogSource()
 
     val activeSources: List<MusicSource> = listOf(
         localSource,
-        itunesSource,
+        jellyfinSource,
+        subsonicSource,
+        customSource,
         audiusSource,
         jamendoSource,
-        subsonicSource,
         youtubeSource,
+        itunesSource,
     )
     val allSources: List<MusicSource> = activeSources
+
+    fun orderedSources(settings: AppSettings): List<MusicSource> {
+        val orderMap = settings.sourcePriority.withIndex().associate { it.value to it.index }
+        return activeSources.sortedBy { orderMap[it.id] ?: 99 }
+    }
 
     suspend fun searchAll(
         settings: AppSettings,
@@ -36,26 +45,15 @@ class SourceRegistry(context: Context) {
         limitPerSource: Int = 25,
         offset: Int = 0,
     ): List<Track> = coroutineScope {
-        val enabled = activeSources.filter { it.isEnabled(settings) && it.isConfigured(settings) }
-        val ordered = enabled.sortedBy { src ->
-            when (src.id) {
-                "local" -> 0
-                "subsonic" -> 1
-                "audius" -> 2
-                "jamendo" -> 3
-                "youtube" -> 4
-                "itunes" -> 5 // 30s previews appear after full-length sources!
-                else -> 6
-            }
-        }
-        val lists = ordered.map { src ->
+        val enabled = orderedSources(settings).filter { it.isEnabled(settings) && it.isConfigured(settings) }
+        val lists = enabled.map { src ->
             async {
                 runCatching { src.search(settings, query, limitPerSource, offset) }
                     .getOrDefault(emptyList())
             }
         }.awaitAll()
 
-        // Interleave across sources so global catalog, Audius, Local, Server & YT all surface up top
+        // Interleave strictly following user's Echo-style priority order
         val out = ArrayList<Track>()
         val seen = HashSet<String>()
         val maxSize = lists.maxOfOrNull { it.size } ?: 0
@@ -74,8 +72,9 @@ class SourceRegistry(context: Context) {
         limitPerSource: Int = 25,
         time: String = "week",
     ): List<Track> = coroutineScope {
-        val onlineAudio = listOf(subsonicSource, audiusSource, jamendoSource, itunesSource)
-            .filter { it.isEnabled(settings) && it.isConfigured(settings) }
+        val audioIds = setOf("jellyfin", "subsonic", "custom", "audius", "jamendo", "itunes")
+        val onlineAudio = orderedSources(settings)
+            .filter { it.id in audioIds && it.isEnabled(settings) && it.isConfigured(settings) }
         val lists = onlineAudio.map { src ->
             async {
                 runCatching { src.getTrending(settings, genre, limitPerSource, time) }
@@ -96,7 +95,7 @@ class SourceRegistry(context: Context) {
     }
 
     suspend fun runHealthChecks(settings: AppSettings): List<SourceHealth> = coroutineScope {
-        allSources.map { src ->
+        orderedSources(settings).map { src ->
             async { src.healthCheck(settings) }
         }.awaitAll()
     }

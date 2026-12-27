@@ -160,9 +160,11 @@ fun NowPlayingScreen(
 
     val sourceLabel = when (track.sourceId) {
         "local" -> "Local Audio"
+        "jellyfin" -> "Jellyfin Server"
+        "subsonic" -> "Personal Server"
+        "custom" -> "Custom Plugin"
         "itunes" -> "30s Preview"
         "jamendo" -> "Jamendo CC"
-        "subsonic" -> "Personal Server"
         else -> "Audius HD"
     }
 
