@@ -80,6 +80,21 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { }
 
+    private val audioPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) vm.refreshLocalLibrary()
+    }
+
+    fun requestAudioPermission() {
+        val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        audioPermLauncher.launch(perm)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -96,7 +111,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by vm.state.collectAsState()
             SurByteTheme(accent = state.accentColor, amoled = state.settings.amoledBlack) {
-                SurByteRoot(vm = vm)
+                SurByteRoot(vm = vm, onRequestAudioPermission = ::requestAudioPermission)
             }
         }
     }
@@ -110,7 +125,10 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun SurByteRoot(vm: SurByteViewModel) {
+private fun SurByteRoot(
+    vm: SurByteViewModel,
+    onRequestAudioPermission: () -> Unit,
+) {
     val state by vm.state.collectAsState()
     val context = LocalContext.current
     val accent = state.accentColor
@@ -167,6 +185,9 @@ private fun SurByteRoot(vm: SurByteViewModel) {
                     onDeletePlaylist = vm::deletePlaylist,
                     onRemoveFromPlaylist = vm::toggleTrackInPlaylist,
                     onOpenSettings = { vm.setSettingsOpen(true) },
+                    onRequestAudioPermission = onRequestAudioPermission,
+                    onRefreshLocal = vm::refreshLocalLibrary,
+                    onToggleExcludeFolder = vm::toggleExcludedFolder,
                 )
             }
         }
@@ -278,6 +299,7 @@ private fun SurByteRoot(vm: SurByteViewModel) {
                 onCheckUpdates = { vm.checkForUpdates(silent = false) },
                 onExportBackup = vm::exportBackupJson,
                 onImportBackup = vm::importBackupJson,
+                onCheckSources = vm::runSourceHealthChecks,
             )
         }
 

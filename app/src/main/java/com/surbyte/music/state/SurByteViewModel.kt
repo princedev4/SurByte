@@ -30,6 +30,8 @@ import com.surbyte.music.model.RepeatMode
 import com.surbyte.music.model.ReplayStats
 import com.surbyte.music.model.Track
 import com.surbyte.music.model.UpdateInfo
+import com.surbyte.music.source.SourceHealth
+import com.surbyte.music.source.SourceRegistry
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,6 +83,12 @@ data class UiState(
     val favorites: List<Track> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
     val history: List<Track> = emptyList(),
+    val localTracks: List<Track> = emptyList(),
+    val localFolders: List<String> = emptyList(),
+    val hasLocalPermission: Boolean = false,
+    val localScanning: Boolean = false,
+    val sourceHealth: List<SourceHealth> = emptyList(),
+    val checkingSources: Boolean = false,
     val playCounts: Map<String, Int> = emptyMap(),
     val recentSearches: List<String> = emptyList(),
     val settings: AppSettings = AppSettings(),
@@ -139,6 +147,7 @@ data class UiState(
 
 class SurByteViewModel(application: Application) : AndroidViewModel(application) {
     private val store = PrefsStore(application)
+    val sources = SourceRegistry(application)
     private val initialSettings = store.loadSettings()
 
     private val _state = MutableStateFlow(
@@ -165,6 +174,8 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
         connectController()
         loadHome(initialSettings.defaultHomeGenre.ifBlank { "All" })
         loadExplore("All", "week", null)
+        refreshLocalLibrary()
+        runSourceHealthChecks()
         if (initialSettings.autoCheckUpdates) {
             viewModelScope.launch {
                 delay(2800)
@@ -319,12 +330,22 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
             _state.update { it.copy(homeLoading = true, homeError = null) }
             runCatching {
                 if (genre == "All") {
-                    val shelves = AudiusApi.getHomeShelves()
+                    val shelves = if (_state.value.settings.audiusSourceEnabled) {
+                        AudiusApi.getHomeShelves()
+                    } else {
+                        HomeShelves()
+                    }
+                    val jamendoTrending = sources.jamendoSource.getTrending(_state.value.settings, "All", 20, "week")
+                    val merged = (shelves.trending + jamendoTrending).distinctBy { it.id }
                     _state.update {
-                        it.copy(homeShelves = shelves, homeGenreTracks = emptyList(), homeLoading = false)
+                        it.copy(
+                            homeShelves = shelves.copy(trending = merged),
+                            homeGenreTracks = emptyList(),
+                            homeLoading = false,
+                        )
                     }
                 } else {
-                    val list = AudiusApi.getTrending(genre, 50, "week")
+                    val list = sources.getTrendingAll(_state.value.settings, genre, 35, "week")
                     _state.update {
                         it.copy(homeGenreTracks = list, homeLoading = false)
                     }
@@ -348,9 +369,9 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             runCatching {
                 if (!moodQuery.isNullOrBlank()) {
-                    AudiusApi.search(moodQuery, 40, 0)
+                    sources.searchAll(_state.value.settings, moodQuery, 30, 0)
                 } else {
-                    AudiusApi.getTrending(genre, 40, time)
+                    sources.getTrendingAll(_state.value.settings, genre, 30, time)
                 }
             }.onSuccess { list ->
                 _state.update { it.copy(exploreTracks = list, exploreLoading = false) }
@@ -371,13 +392,13 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
         searchJob = viewModelScope.launch {
             delay(420)
             _state.update { it.copy(searchLoading = true) }
-            runCatching { AudiusApi.search(trimmed, 40, 0) }
+            runCatching { sources.searchAll(_state.value.settings, trimmed, 30, 0) }
                 .onSuccess { list ->
                     _state.update {
                         it.copy(
                             searchResults = list,
                             searchLoading = false,
-                            searchHasMore = list.size >= 30,
+                            searchHasMore = list.size >= 25,
                         )
                     }
                 }
@@ -387,13 +408,48 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun refreshLocalLibrary() {
+        val hasPerm = sources.localSource.hasPermission()
+        _state.update { it.copy(hasLocalPermission = hasPerm) }
+        if (!hasPerm) return
+        viewModelScope.launch {
+            _state.update { it.copy(localScanning = true) }
+            val (tracks, folders) = sources.localSource.scanAll(_state.value.settings)
+            _state.update {
+                it.copy(
+                    localTracks = tracks,
+                    localFolders = folders,
+                    localScanning = false,
+                    hasLocalPermission = true,
+                )
+            }
+        }
+    }
+
+    fun toggleExcludedFolder(folder: String) {
+        updateSettings { s ->
+            val next = s.excludedFolders.toMutableSet()
+            if (!next.add(folder)) next.remove(folder)
+            s.copy(excludedFolders = next)
+        }
+        refreshLocalLibrary()
+    }
+
+    fun runSourceHealthChecks() {
+        viewModelScope.launch {
+            _state.update { it.copy(checkingSources = true) }
+            val results = sources.runHealthChecks(_state.value.settings)
+            _state.update { it.copy(sourceHealth = results, checkingSources = false) }
+        }
+    }
+
     fun loadMoreSearch() {
         val st = _state.value
         val trimmed = st.searchQuery.trim()
         if (trimmed.isEmpty() || st.searchLoadingMore) return
         viewModelScope.launch {
             _state.update { it.copy(searchLoadingMore = true) }
-            runCatching { AudiusApi.search(trimmed, 40, st.searchResults.size) }
+            runCatching { sources.searchAll(_state.value.settings, trimmed, 30, st.searchResults.size) }
                 .onSuccess { more ->
                     val existingIds = st.searchResults.map { it.id }.toSet()
                     val merged = st.searchResults + more.filter { it.id !in existingIds }

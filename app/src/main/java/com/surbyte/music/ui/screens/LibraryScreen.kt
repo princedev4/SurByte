@@ -65,6 +65,9 @@ fun LibraryScreen(
     onDeletePlaylist: (String) -> Unit,
     onRemoveFromPlaylist: (String, Track) -> Unit,
     onOpenSettings: () -> Unit,
+    onRequestAudioPermission: () -> Unit,
+    onRefreshLocal: () -> Unit,
+    onToggleExcludeFolder: (String) -> Unit,
 ) {
     var tab by remember { mutableStateOf("favorites") }
     var sortBy by remember { mutableStateOf("default") } // default | title | artist | duration
@@ -158,6 +161,8 @@ fun LibraryScreen(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(
                     listOf(
+                        "local" to "Local (${state.localTracks.size})",
+                        "folders" to "Folders (${state.localFolders.size})",
                         "favorites" to "Favorites (${state.favorites.size})",
                         "playlists" to "Playlists (${state.playlists.size})",
                         "mostplayed" to "Most Played (${state.mostPlayed.size})",
@@ -203,6 +208,113 @@ fun LibraryScreen(
         }
 
         when {
+            tab == "local" -> {
+                if (!state.hasLocalPermission) {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Color(0x14FFFFFF))
+                                .border(1.dp, Color(0x1DFFFFFF), RoundedCornerShape(18.dp))
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text("Allow Access to Phone Music", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("Scan MP3, FLAC, M4A, WAV & OGG files stored on your Android device directly inside SurByte.", color = SurByteColors.TextSecondary, fontSize = 12.5.sp)
+                            Button(
+                                onClick = onRequestAudioPermission,
+                                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black),
+                            ) {
+                                Text("Grant Audio Permission", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                } else {
+                    val sorted = applySort(state.localTracks)
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Button(
+                                onClick = { if (sorted.isNotEmpty()) onPlay(sorted.first(), sorted) },
+                                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black),
+                                modifier = Modifier.weight(1f),
+                                enabled = sorted.isNotEmpty(),
+                            ) {
+                                Text("Play Local", fontWeight = FontWeight.Bold)
+                            }
+                            Button(
+                                onClick = onRefreshLocal,
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0x22FFFFFF), contentColor = Color.White),
+                            ) {
+                                Text(if (state.localScanning) "Scanning..." else "Refresh", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    if (sorted.isEmpty()) {
+                        item {
+                            Text("No local audio files found (check excluded folders or add MP3/FLAC files to your phone).", color = SurByteColors.TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(vertical = 24.dp))
+                        }
+                    } else {
+                        items(sorted, key = { "loc-${it.id}" }) { track ->
+                            TrackRow(
+                                track = track,
+                                isActive = state.currentTrack?.id == track.id,
+                                isPlaying = state.currentTrack?.id == track.id && state.isPlaying,
+                                isFavorite = state.favorites.any { it.id == track.id },
+                                accent = accent,
+                                compact = state.settings.compactRows,
+                                onClick = { onPlay(track, sorted) },
+                                onToggleFavorite = { onToggleFav(track) },
+                                onMore = { onOpenPlaylistSheet(track) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            tab == "folders" -> {
+                if (!state.hasLocalPermission) {
+                    item {
+                        Button(
+                            onClick = onRequestAudioPermission,
+                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black),
+                        ) {
+                            Text("Grant Audio Permission to Browse Folders", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                } else if (state.localFolders.isEmpty()) {
+                    item {
+                        Text("No audio folders scanned yet. Tap Local → Refresh.", color = SurByteColors.TextSecondary, fontSize = 13.sp)
+                    }
+                } else {
+                    items(state.localFolders, key = { "fld-$it" }) { folder ->
+                        val excluded = state.settings.excludedFolders.any { it.equals(folder, ignoreCase = true) }
+                        val count = state.localTracks.count { it.folder.equals(folder, ignoreCase = true) }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(Color(0x12FFFFFF))
+                                .border(1.dp, if (excluded) Color(0x44FF5C6C) else Color(0x16FFFFFF), RoundedCornerShape(15.dp))
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(folder, color = if (excluded) SurByteColors.TextMuted else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Text(if (excluded) "Excluded from library" else "$count tracks", color = SurByteColors.TextSecondary, fontSize = 11.5.sp)
+                            }
+                            TextButton(onClick = { onToggleExcludeFolder(folder) }) {
+                                Text(if (excluded) "Include" else "Exclude", color = if (excluded) accent else SurByteColors.Danger, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+
             tab == "favorites" -> {
                 val sorted = applySort(state.favorites)
                 if (sorted.isEmpty()) {

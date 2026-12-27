@@ -207,10 +207,16 @@ fun TrackRow(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
-                        .background(Color(0x20FFFFFF))
+                        .background(
+                            when (track.sourceId) {
+                                "local" -> Color(0x3334D399)
+                                "jamendo" -> Color(0x3338BDF8)
+                                else -> Color(0x20FFFFFF)
+                            }
+                        )
                         .padding(horizontal = 4.dp, vertical = 1.dp)
                 ) {
-                    Text("HD", color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(track.sourceBadge, color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 Text(
                     text = track.artist,

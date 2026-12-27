@@ -14,11 +14,15 @@ class PrefsStore(context: Context) {
         .put("id", t.id)
         .put("title", t.title)
         .put("artist", t.artist)
+        .put("album", t.album)
+        .put("folder", t.folder)
         .put("genre", t.genre)
         .put("durationSec", t.durationSec)
         .put("artworkUrl", t.artworkUrl ?: "")
         .put("streamUrl", t.streamUrl)
+        .put("sourceId", t.sourceId)
         .put("playCount", t.playCount)
+        .put("dateAddedSec", t.dateAddedSec)
         .put("accentHex", t.accentHex)
         .put("secondaryHex", t.secondaryHex)
 
@@ -26,11 +30,15 @@ class PrefsStore(context: Context) {
         id = o.optString("id"),
         title = o.optString("title"),
         artist = o.optString("artist"),
+        album = o.optString("album"),
+        folder = o.optString("folder"),
         genre = o.optString("genre"),
         durationSec = o.optInt("durationSec", 0),
         artworkUrl = o.optString("artworkUrl").takeIf { it.isNotBlank() },
         streamUrl = o.optString("streamUrl"),
+        sourceId = o.optString("sourceId", "audius"),
         playCount = o.optLong("playCount", 0L),
+        dateAddedSec = o.optLong("dateAddedSec", 0L),
         accentHex = o.optLong("accentHex", 0xFFFF334B),
         secondaryHex = o.optLong("secondaryHex", 0xFF3E0F1D),
     )
@@ -108,10 +116,19 @@ class PrefsStore(context: Context) {
             analyticsOptIn = o.optBoolean("analyticsOptIn", false),
             defaultHomeGenre = o.optString("defaultHomeGenre", "All"),
             listenBrainzToken = o.optString("listenBrainzToken", ""),
+            localSourceEnabled = o.optBoolean("localSourceEnabled", true),
+            audiusSourceEnabled = o.optBoolean("audiusSourceEnabled", true),
+            jamendoSourceEnabled = o.optBoolean("jamendoSourceEnabled", true),
+            jamendoClientId = o.optString("jamendoClientId", ""),
+            excludedFolders = o.optJSONArray("excludedFolders")?.let { arr ->
+                (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }.toSet()
+            } ?: emptySet(),
         )
     }.getOrDefault(AppSettings())
 
     fun saveSettings(s: AppSettings) {
+        val excl = JSONArray()
+        s.excludedFolders.forEach { excl.put(it) }
         val o = JSONObject()
             .put("accentMode", s.accentMode)
             .put("amoledBlack", s.amoledBlack)
@@ -131,6 +148,11 @@ class PrefsStore(context: Context) {
             .put("analyticsOptIn", s.analyticsOptIn)
             .put("defaultHomeGenre", s.defaultHomeGenre)
             .put("listenBrainzToken", s.listenBrainzToken)
+            .put("localSourceEnabled", s.localSourceEnabled)
+            .put("audiusSourceEnabled", s.audiusSourceEnabled)
+            .put("jamendoSourceEnabled", s.jamendoSourceEnabled)
+            .put("jamendoClientId", s.jamendoClientId)
+            .put("excludedFolders", excl)
         prefs.edit().putString("settings", o.toString()).apply()
     }
 

@@ -6,16 +6,26 @@ data class Track(
     val id: String,
     val title: String,
     val artist: String,
+    val album: String = "",
+    val folder: String = "",
     val genre: String = "",
     val durationSec: Int = 0,
     val artworkUrl: String? = null,
     val streamUrl: String,
+    val sourceId: String = "audius",
     val playCount: Long = 0L,
+    val dateAddedSec: Long = 0L,
     val accentHex: Long = 0xFFFF334B,
     val secondaryHex: Long = 0xFF3E0F1D,
 ) {
     val accentColor: Color get() = Color(accentHex)
     val secondaryColor: Color get() = Color(secondaryHex)
+    val sourceBadge: String get() = when (sourceId) {
+        "local" -> "LOCAL"
+        "jamendo" -> "JAMENDO"
+        "subsonic" -> "SERVER"
+        else -> "HD"
+    }
 }
 
 data class Playlist(
@@ -93,6 +103,12 @@ data class AppSettings(
     val analyticsOptIn: Boolean = false,
     val defaultHomeGenre: String = "All",
     val listenBrainzToken: String = "",
+    // Pluggable Music Source Architecture settings
+    val localSourceEnabled: Boolean = true,
+    val audiusSourceEnabled: Boolean = true,
+    val jamendoSourceEnabled: Boolean = true,
+    val jamendoClientId: String = "",
+    val excludedFolders: Set<String> = emptySet(),
 )
 
 data class UpdateInfo(

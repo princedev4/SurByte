@@ -64,6 +64,7 @@ import com.surbyte.music.model.AccentMode
 import com.surbyte.music.model.AppCatalog
 import com.surbyte.music.model.AppSettings
 import com.surbyte.music.model.EqPreset
+import com.surbyte.music.source.SourceHealthState
 import com.surbyte.music.state.UiState
 import com.surbyte.music.ui.theme.SurByteColors
 
@@ -79,6 +80,7 @@ fun SettingsScreen(
     onCheckUpdates: () -> Unit,
     onExportBackup: () -> String,
     onImportBackup: (String) -> Boolean,
+    onCheckSources: () -> Unit,
 ) {
     val context = LocalContext.current
     val accent = state.accentColor
@@ -231,6 +233,77 @@ fun SettingsScreen(
                         ) {
                             Text(g, color = if (active) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
+                    }
+                }
+            }
+
+            SectionLabel("MUSIC SOURCES & PLUGGABLE ARCHITECTURE")
+            SettingsCard {
+                SettingToggle("Local Device Music (MediaStore)", "Scan MP3, FLAC, M4A, WAV & OGG on phone", s.localSourceEnabled, accent) { v ->
+                    onUpdateSettings { it.copy(localSourceEnabled = v) }
+                }
+                SettingToggle("Audius (Open Streaming)", "Free public catalog • No API key needed", s.audiusSourceEnabled, accent) { v ->
+                    onUpdateSettings { it.copy(audiusSourceEnabled = v) }
+                }
+                SettingToggle("Jamendo (Creative Commons)", "600K+ legal full tracks via API v3.0", s.jamendoSourceEnabled, accent) { v ->
+                    onUpdateSettings { it.copy(jamendoSourceEnabled = v) }
+                }
+                OutlinedTextField(
+                    value = s.jamendoClientId,
+                    onValueChange = { cid -> onUpdateSettings { it.copy(jamendoClientId = cid) } },
+                    placeholder = { Text("Jamendo Client ID (developer.jamendo.com)", color = SurByteColors.TextMuted) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Get free Client ID",
+                        color = accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { openUrl("https://developer.jamendo.com") },
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .border(1.dp, accent, CircleShape)
+                            .clickable(enabled = !state.checkingSources, onClick = onCheckSources)
+                            .padding(horizontal = 13.dp, vertical = 6.dp),
+                    ) {
+                        if (state.checkingSources) CircularProgressIndicator(color = accent, modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                        else Text("Health Check", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                state.sourceHealth.forEach { h ->
+                    val statusColor = when (h.state) {
+                        SourceHealthState.READY -> Color(0xFF34D399)
+                        SourceHealthState.NEEDS_SETUP -> Color(0xFFF4B942)
+                        SourceHealthState.ERROR -> SurByteColors.Danger
+                        SourceHealthState.DISABLED -> SurByteColors.TextMuted
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0x10FFFFFF))
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(h.displayName, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                            Text(h.message + (h.latencyMs?.let { " • ${it}ms" } ?: ""), color = SurByteColors.TextMuted, fontSize = 10.5.sp)
+                        }
+                        Text(
+                            h.state.name.replace("_", " "),
+                            color = statusColor,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
                     }
                 }
             }
