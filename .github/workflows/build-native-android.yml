@@ -48,10 +48,15 @@ jobs:
 
       - name: Align, Sign (v2+v3), and Verify APK
         id: pkg
+        env:
+          SURBYTE_KEYSTORE_BASE64: ${{ secrets.SURBYTE_KEYSTORE_BASE64 }}
+          SURBYTE_KEYSTORE_PASSWORD: ${{ secrets.SURBYTE_KEYSTORE_PASSWORD }}
+          SURBYTE_KEY_ALIAS: ${{ secrets.SURBYTE_KEY_ALIAS }}
+          SURBYTE_KEY_PASSWORD: ${{ secrets.SURBYTE_KEY_PASSWORD }}
         run: |
           TAG="${{ github.event.inputs.release_tag || github.ref_name }}"
           if [ -z "$TAG" ] || [ "$TAG" = "main" ] || [ "$TAG" = "native-v2" ]; then
-            TAG="v2.0.0"
+            TAG="v3.0.1"
           fi
           APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
           if [ -z "$APK_SRC" ]; then
@@ -63,30 +68,33 @@ jobs:
           APKSIGNER="$BUILD_TOOLS/apksigner"
           AAPT="$BUILD_TOOLS/aapt2"
 
-          KEYSTORE="/tmp/surbyte-release.keystore"
-          if [ -f "$HOME/.android/debug.keystore" ]; then
-            KEYSTORE="$HOME/.android/debug.keystore"
+          KEYSTORE="/tmp/surbyte-release.jks"
+          if [ -n "$SURBYTE_KEYSTORE_BASE64" ] && [ -n "$SURBYTE_KEYSTORE_PASSWORD" ]; then
+            echo "$SURBYTE_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE"
+            KS_PASS="$SURBYTE_KEYSTORE_PASSWORD"
+            KEY_PASS="${SURBYTE_KEY_PASSWORD:-$SURBYTE_KEYSTORE_PASSWORD}"
+            KEY_ALIAS="${SURBYTE_KEY_ALIAS:-surbyte}"
+            echo "Signing with PERMANENT SurByte release keystore (alias=$KEY_ALIAS)"
           else
-            keytool -genkeypair -v -keystore "$KEYSTORE" \
-              -storepass android -alias androiddebugkey -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=SurByte,OU=OpenSource,O=PrinceDev,L=India,S=IN,C=IN"
+            echo "ERROR: Permanent release keystore secrets missing!"
+            exit 1
           fi
 
           "$ZIPALIGN" -p -f 4 "$APK_SRC" /tmp/SurByte-native-aligned.apk
           APK_OUT="SurByte-${TAG}.apk"
           "$APKSIGNER" sign \
             --ks "$KEYSTORE" \
-            --ks-pass pass:android \
-            --key-pass pass:android \
-            --ks-key-alias androiddebugkey \
+            --ks-pass "pass:$KS_PASS" \
+            --key-pass "pass:$KEY_PASS" \
+            --ks-key-alias "$KEY_ALIAS" \
             --v1-signing-enabled true \
             --v2-signing-enabled true \
             --v3-signing-enabled true \
             --out "$APK_OUT" \
             /tmp/SurByte-native-aligned.apk
 
-          "$APKSIGNER" verify --verbose "$APK_OUT"
+          rm -f "$KEYSTORE"
+          "$APKSIGNER" verify --verbose --print-certs "$APK_OUT"
           "$AAPT" dump badging "$APK_OUT" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|native-code:|application-label:)" || true
           ls -lh "$APK_OUT"
           echo "apk_file=$APK_OUT" >> "$GITHUB_OUTPUT"
