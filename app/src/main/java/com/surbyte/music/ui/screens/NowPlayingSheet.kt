@@ -499,34 +499,58 @@ fun NowPlayingScreen(
 
                         Spacer(Modifier.height(10.dp))
 
-                        // Sleek inline Volume Slider (matches 1st reference pic!)
+                        // Ultra-slim inline Volume Bar (matches sleek seek bar — no thick thumb!)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Filled.VolumeDown,
                                 contentDescription = "Volume down",
                                 tint = Color.White.copy(alpha = 0.65f),
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(17.dp),
                             )
-                            Slider(
-                                value = state.volume,
-                                onValueChange = onVolumeChange,
-                                valueRange = 0f..1f,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = Color.White,
-                                    activeTrackColor = Color.White,
-                                    inactiveTrackColor = Color(0x36FFFFFF),
-                                ),
-                                modifier = Modifier.weight(1f).height(26.dp),
-                            )
+                            BoxWithConstraints(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(20.dp)
+                                    .pointerInput(Unit) {
+                                        detectTapGestures { offset ->
+                                            val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                            onVolumeChange(frac)
+                                        }
+                                    }
+                                    .pointerInput(Unit) {
+                                        detectHorizontalDragGestures { change, _ ->
+                                            change.consume()
+                                            val frac = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                            onVolumeChange(frac)
+                                        }
+                                    },
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(4.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0x36FFFFFF)),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(state.volume.coerceIn(0f, 1f))
+                                            .fillMaxHeight()
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.92f)),
+                                    )
+                                }
+                            }
                             Icon(
                                 Icons.AutoMirrored.Filled.VolumeUp,
                                 contentDescription = "Volume up",
                                 tint = Color.White.copy(alpha = 0.65f),
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(17.dp),
                             )
                         }
 
