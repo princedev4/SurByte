@@ -24,6 +24,7 @@ import {
 } from '../types/music';
 import { DEFAULT_SETTINGS, storage } from '../services/storage';
 import { fetchLyrics } from '../services/lyrics';
+import { unifiedSearch, unifiedTrending } from '../services/sources';
 import { FIXED_ACCENTS } from '../theme/tokens';
 
 const EMPTY_LYRICS: LyricsResult = {
@@ -445,29 +446,102 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, [currentTrack?.id, settings.autoFetchLyrics, loadLyricsForTrack]);
 
+function detectRadioGenre(track: Track): string {
+  const hay = `${track.genre ?? ''} ${track.title} ${track.album ?? ''} ${track.artist}`.toLowerCase();
+  if (/bhojpuri|pawan singh|khesari|neelkamal|shilpi raj/.test(hay)) return 'Bhojpuri';
+  if (/punjabi|aujla|diljit|sidhu|ap dhillon/.test(hay)) return 'Punjabi';
+  if (/haryanvi|sapna/.test(hay)) return 'Haryanvi';
+  if (/phonk|brazilian|drift|montagem/.test(hay)) return 'Phonk';
+  if (/bhajan|aarti|chalisa/.test(hay)) return 'Bhajan';
+  if (/hindi|bollywood|arijit|shreya|kumar sanu|alka|kishore/.test(hay)) return 'Bollywood';
+  if (/south|tamil|telugu|malayalam/.test(hay)) return 'South Indian';
+  if (/lofi|lo-fi|chill/.test(hay)) return 'Lo-Fi';
+  if (/electronic|edm|house/.test(hay)) return 'Electronic';
+  if (/hip|rap/.test(hay)) return 'Hip-Hop/Rap';
+  return track.genre && track.genre.toLowerCase() !== 'music' ? track.genre : 'All';
+}
+
+function diversifyByArtist(seed: Track, candidates: Track[], existingIds: Set<string>): Track[] {
+  const seedArtist = seed.artist.trim().toLowerCase();
+  const seenArtists = new Set<string>(seedArtist ? [seedArtist] : []);
+  const shuffled = [...candidates].sort(() => Math.random() - 0.5);
+  const picked: Track[] = [];
+  for (const c of shuffled) {
+    if (c.id === seed.id || existingIds.has(c.id)) continue;
+    const normArtist = c.artist.trim().toLowerCase();
+    if (normArtist && seenArtists.has(normArtist)) continue;
+    if (normArtist) seenArtists.add(normArtist);
+    picked.push(c);
+    if (picked.length >= 15) break;
+  }
+  return picked;
+}
+
   // Core transport actions
+  const appendDiverseRadio = useCallback(
+    async (seedTrack: Track, currentQueueSnapshot: Track[]) => {
+      try {
+        const genre = detectRadioGenre(seedTrack);
+        const [trending, searchRes] = await Promise.all([
+          unifiedTrending(genre, settings, 26, 'week').catch(() => []),
+          genre !== 'All'
+            ? unifiedSearch(`${genre} hits`, settings, localTracks, 20, 0)
+                .then((r) => r.tracks)
+                .catch(() => [])
+            : Promise.resolve([]),
+        ]);
+        const existingIds = new Set(currentQueueSnapshot.map((t) => t.id));
+        const diverse = diversifyByArtist(seedTrack, [...trending, ...searchRes], existingIds);
+        if (diverse.length === 0) return;
+        setQueue((prev) => {
+          const prevIds = new Set(prev.map((t) => t.id));
+          const fresh = diverse.filter((t) => !prevIds.has(t.id));
+          return fresh.length > 0 ? [...prev, ...fresh] : prev;
+        });
+      } catch {
+        // Non-fatal radio fetch
+      }
+    },
+    [settings, localTracks]
+  );
+
   const playTrack = useCallback(
     (track: Track, newQueue?: Track[]) => {
       haptic(Haptics.ImpactFeedbackStyle.Light);
-      const nextQueue =
+      const rawQueue =
         newQueue && newQueue.length > 0
           ? newQueue
           : queue.length > 0
           ? queue
           : [track];
 
-      let idx = nextQueue.findIndex((t) => t.id === track.id);
-      let finalQueue = nextQueue;
-      if (idx === -1) {
-        finalQueue = [track, ...nextQueue];
+      const seedArtist = track.artist.trim().toLowerCase();
+      const sameArtistCount = rawQueue.filter(
+        (t) => t.artist.trim().toLowerCase() === seedArtist
+      ).length;
+      const isSingleOrSameArtist =
+        rawQueue.length <= 1 || sameArtistCount * 2 >= rawQueue.length;
+
+      let finalQueue = rawQueue;
+      let idx = finalQueue.findIndex((t) => t.id === track.id);
+      if (isSingleOrSameArtist) {
+        const otherArtists = diversifyByArtist(track, rawQueue, new Set());
+        finalQueue = [track, ...otherArtists];
+        idx = 0;
+      } else if (idx === -1) {
+        finalQueue = [track, ...rawQueue];
         idx = 0;
       }
 
       setQueue(finalQueue);
       setCurrentIndex(idx);
       loadAndPlay(track);
+
+      if (isSingleOrSameArtist || finalQueue.length - idx <= 3) {
+        appendDiverseRadio(track, finalQueue);
+      }
     },
-    [queue, loadAndPlay, haptic]
+    [queue, loadAndPlay, haptic, appendDiverseRadio]
   );
 
   const skipNext = useCallback(() => {
