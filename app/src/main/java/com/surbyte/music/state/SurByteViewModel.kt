@@ -188,6 +188,16 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         connectController()
+        // Instant 0ms Home render from cached tracks while fresh catalog loads in background
+        val cachedHome = store.loadHomeTrendingCache()
+        if (cachedHome.isNotEmpty()) {
+            _state.update {
+                it.copy(
+                    homeShelves = it.homeShelves.copy(trending = cachedHome),
+                    homeLoading = false,
+                )
+            }
+        }
         viewModelScope.launch {
             downloadManager.downloads.collect { map ->
                 _state.update { it.copy(downloads = map, downloadStorageBytes = downloadManager.totalStorageBytes()) }
@@ -196,7 +206,6 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
         loadHome(initialSettings.defaultHomeGenre.ifBlank { "All" })
         loadExplore("All", "week", null)
         refreshLocalLibrary()
-        runSourceHealthChecks()
         if (initialSettings.autoCheckUpdates) {
             viewModelScope.launch {
                 delay(2800)
@@ -365,22 +374,27 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
             runCatching {
                 if (genre == "All") {
                     val s = _state.value.settings
-                    val shelves = if (s.audiusSourceEnabled) AudiusApi.getHomeShelves() else HomeShelves()
                     coroutineScope {
-                        val jamendoD = async { sources.jamendoSource.getTrending(s, "All", 18, "week") }
-                        val itunesTopD = async { sources.itunesSource.getTrending(s, "All", 24, "week") }
-                        val subsonicD = async { sources.subsonicSource.getTrending(s, "All", 15, "week") }
-                        val bhojpuriD = async { sources.itunesSource.getTrending(s, "Bhojpuri", 24, "week") }
-                        val hindiD = async { sources.itunesSource.getTrending(s, "Bollywood", 24, "week") }
-                        val oldHindiD = async { sources.itunesSource.getTrending(s, "Old Hindi", 24, "allTime") }
-                        val punjabiD = async { sources.itunesSource.getTrending(s, "Punjabi", 24, "week") }
-                        val haryanviD = async { sources.itunesSource.getTrending(s, "Haryanvi", 20, "week") }
-                        val phonkD = async { sources.itunesSource.getTrending(s, "Phonk", 20, "week") }
-                        val southD = async { sources.itunesSource.getTrending(s, "South Indian", 20, "week") }
-                        val bhajanD = async { sources.itunesSource.getTrending(s, "Bhajan", 20, "week") }
-                        val allTimeD = async { sources.itunesSource.getTrending(s, "90s Hits", 24, "allTime") }
+                        val shelvesD = async { if (s.audiusSourceEnabled) AudiusApi.getHomeShelves() else HomeShelves() }
+                        val jamendoD = async { if (s.jamendoSourceEnabled && s.jamendoClientId.isNotBlank()) sources.jamendoSource.getTrending(s, "All", 16, "week") else emptyList() }
+                        val subsonicD = async { if (s.subsonicSourceEnabled && sources.subsonicSource.isConfigured(s)) sources.subsonicSource.getTrending(s, "All", 15, "week") else emptyList() }
+                        val jellyfinD = async { if (s.jellyfinSourceEnabled && sources.jellyfinSource.isConfigured(s)) sources.jellyfinSource.getTrending(s, "All", 15, "week") else emptyList() }
 
-                        val merged = (shelves.trending + jamendoD.await() + subsonicD.await() + itunesTopD.await()).distinctBy { it.id }
+                        // Skip all iTunes preview requests completely when iTunes Previews are OFF (huge speedup!)
+                        val itunesTopD = async { if (s.itunesSourceEnabled) sources.itunesSource.getTrending(s, "All", 18, "week") else emptyList() }
+                        val bhojpuriD = async { if (s.itunesSourceEnabled) sources.itunesSource.getTrending(s, "Bhojpuri", 16, "week") else emptyList() }
+                        val hindiD = async { if (s.itunesSourceEnabled) sources.itunesSource.getTrending(s, "Bollywood", 16, "week") else emptyList() }
+                        val oldHindiD = async { if (s.itunesSourceEnabled) sources.itunesSource.getTrending(s, "Old Hindi", 16, "allTime") else emptyList() }
+                        val punjabiD = async { if (s.itunesSourceEnabled) sources.itunesSource.getTrending(s, "Punjabi", 16, "week") else emptyList() }
+                        val haryanviD = async { if (s.itunesSourceEnabled) sources.itunesSource.getTrending(s, "Haryanvi", 14, "week") else emptyList() }
+                        val phonkD = async { if (s.itunesSourceEnabled) sources.itunesSource.getTrending(s, "Phonk", 14, "week") else emptyList() }
+                        val southD = async { if (s.itunesSourceEnabled) sources.itunesSource.getTrending(s, "South Indian", 14, "week") else emptyList() }
+                        val bhajanD = async { if (s.itunesSourceEnabled) sources.itunesSource.getTrending(s, "Bhajan", 14, "week") else emptyList() }
+                        val allTimeD = async { if (s.itunesSourceEnabled) sources.itunesSource.getTrending(s, "90s Hits", 16, "allTime") else emptyList() }
+
+                        val shelves = shelvesD.await()
+                        val merged = (shelves.trending + jamendoD.await() + subsonicD.await() + jellyfinD.await() + itunesTopD.await()).distinctBy { it.id }
+                        store.saveHomeTrendingCache(merged)
                         val bhojpuriI = bhojpuriD.await()
                         val hindiI = hindiD.await()
                         val oldHindiI = oldHindiD.await()

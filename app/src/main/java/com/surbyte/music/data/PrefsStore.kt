@@ -230,6 +230,9 @@ class PrefsStore(context: Context) {
         map
     }.getOrDefault(emptyMap())
 
+    fun saveHomeTrendingCache(list: List<Track>) = saveTracks("home_trending_cache", list.take(40))
+    fun loadHomeTrendingCache(): List<Track> = loadTracks("home_trending_cache")
+
     // JSON Backup & Restore for playlists, favorites & settings
     fun exportBackupJson(): String = JSONObject()
         .put("version", 1)

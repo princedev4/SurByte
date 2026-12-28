@@ -109,9 +109,9 @@ class SurBytePlaybackService : MediaSessionService() {
         val dataSourceFactory = OkHttpDataSource.Factory(httpClient)
             .setUserAgent("SurByte/2.1 (Android; Media3)")
 
-        // Smooth 15–50s streaming buffer eliminates crackle/underruns during screen-off playback
+        // Fast-start 750ms initial buffer + 45s read-ahead eliminates tap-to-play lag & underruns
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, 50_000, 2_000, 4_000)
+            .setBufferDurationsMs(12_000, 45_000, 750, 1_500)
             .build()
 
         val audioAttributes = AudioAttributes.Builder()

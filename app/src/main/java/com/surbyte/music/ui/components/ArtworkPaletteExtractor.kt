@@ -4,34 +4,32 @@ import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.Color
 import androidx.palette.graphics.Palette
-import coil.ImageLoader
+import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * SURBYTE AURA: Real AndroidX Palette color extractor.
- * Loads the active track's artwork bitmap and extracts vibrant + dark-muted
- * swatches so MotionAuraBackground adapts to real album colors.
+ * SURBYTE AURA: Real AndroidX Palette color extractor using Coil's shared singleton ImageLoader
+ * (zero per-track ImageLoader/OkHttpClient allocations!) and 64px fast downsampling.
  */
 object ArtworkPaletteExtractor {
     suspend fun extract(context: Context, imageUrl: String?): Pair<Color, Color>? =
         withContext(Dispatchers.IO) {
             if (imageUrl.isNullOrBlank()) return@withContext null
             runCatching {
-                val loader = ImageLoader(context)
                 val req = ImageRequest.Builder(context)
                     .data(imageUrl)
                     .allowHardware(false)
-                    .size(128)
+                    .size(64)
                     .build()
-                val res = loader.execute(req)
+                val res = context.imageLoader.execute(req)
                 val bmp: Bitmap = (res as? SuccessResult)?.drawable?.let { d ->
                     (d as? android.graphics.drawable.BitmapDrawable)?.bitmap
                 } ?: return@withContext null
 
-                val palette = Palette.from(bmp).generate()
+                val palette = Palette.from(bmp).maximumColorCount(12).generate()
                 val primaryInt = palette.getVibrantColor(
                     palette.getLightVibrantColor(
                         palette.getDominantColor(0xFFFF334B.toInt())

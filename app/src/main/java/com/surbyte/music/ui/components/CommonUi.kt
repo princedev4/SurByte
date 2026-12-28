@@ -306,10 +306,10 @@ fun FloatingMiniPlayer(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TrackArtwork(track = track, size = 44.dp, cornerRadius = 11.dp)
+            TrackArtwork(track = track, size = 44.dp, cornerRadius = 22.dp)
             Spacer(Modifier.width(11.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(
@@ -336,9 +336,9 @@ fun FloatingMiniPlayer(
             }
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(38.dp)
                     .clip(CircleShape)
-                    .background(accent)
+                    .background(Color.White)
                     .clickable(onClick = onTogglePlay),
                 contentAlignment = Alignment.Center,
             ) {
