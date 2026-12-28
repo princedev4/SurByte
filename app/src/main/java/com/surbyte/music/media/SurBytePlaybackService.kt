@@ -8,12 +8,14 @@ import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -46,6 +48,9 @@ class SurBytePlaybackService : MediaSessionService() {
 
         @Volatile
         var playerRef: ExoPlayer? = null
+
+        @Volatile
+        var activeAudioFormatSummary: String = "Auto"
 
         private val mainHandler = Handler(Looper.getMainLooper())
         private var sleepRunnable: Runnable? = null
@@ -123,6 +128,7 @@ class SurBytePlaybackService : MediaSessionService() {
             .build()
 
         player.volume = 0.94f
+        player.pauseAtEndOfMediaItems = false // Gapless queue transitions
         playerRef = player
 
         val prefs = PrefsStore(this).loadSettings()
@@ -134,8 +140,24 @@ class SurBytePlaybackService : MediaSessionService() {
             preset = EqPreset.fromId(prefs.eqPreset),
             bassStrength = prefs.bassBoostStrength,
             virtualizerStrength = prefs.virtualizerStrength,
+            reverbPreset = prefs.reverbPreset.toShort(),
         )
         fxController = audioFx
+
+        player.addAnalyticsListener(object : AnalyticsListener {
+            override fun onAudioInputFormatChanged(
+                eventTime: AnalyticsListener.EventTime,
+                format: Format,
+                decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
+            ) {
+                val codec = format.sampleMimeType?.substringAfter("/")?.uppercase() ?: "AUDIO"
+                val sr = if (format.sampleRate > 0) "${format.sampleRate / 1000f}kHz" else ""
+                val br = if (format.bitrate > 0) "${format.bitrate / 1000}kbps" else ""
+                val ch = if (format.channelCount == 2) "Stereo" else if (format.channelCount == 1) "Mono" else ""
+                activeAudioFormatSummary = listOf(codec, br, sr, ch).filter { it.isNotBlank() }.joinToString(" • ")
+                    .ifBlank { "Audio Stream" }
+            }
+        })
 
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -161,6 +183,7 @@ class SurBytePlaybackService : MediaSessionService() {
                         preset = EqPreset.fromId(s.eqPreset),
                         bassStrength = s.bassBoostStrength,
                         virtualizerStrength = s.virtualizerStrength,
+                        reverbPreset = s.reverbPreset.toShort(),
                     )
                 }
             }

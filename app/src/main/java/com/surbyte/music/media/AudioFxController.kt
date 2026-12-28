@@ -2,6 +2,7 @@ package com.surbyte.music.media
 
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
+import android.media.audiofx.PresetReverb
 import android.media.audiofx.Virtualizer
 import com.surbyte.music.model.EqPreset
 
@@ -17,6 +18,7 @@ class AudioFxController {
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
     private var virtualizer: Virtualizer? = null
+    private var reverb: PresetReverb? = null
 
     fun attach(audioSessionId: Int) {
         if (audioSessionId == 0 || audioSessionId == sessionId) return
@@ -28,6 +30,7 @@ class AudioFxController {
             @Suppress("DEPRECATION")
             virtualizer = Virtualizer(0, audioSessionId).apply { enabled = false }
         }
+        runCatching { reverb = PresetReverb(0, audioSessionId).apply { enabled = false } }
     }
 
     fun apply(
@@ -35,6 +38,7 @@ class AudioFxController {
         preset: EqPreset,
         bassStrength: Int,
         virtualizerStrength: Int,
+        reverbPreset: Short = PresetReverb.PRESET_NONE,
     ) {
         val eq = equalizer
         if (eq != null) {
@@ -75,15 +79,27 @@ class AudioFxController {
                 }
             }
         }
+
+        val rev = reverb
+        if (rev != null) {
+            runCatching {
+                rev.enabled = reverbPreset != PresetReverb.PRESET_NONE
+                if (reverbPreset != PresetReverb.PRESET_NONE) {
+                    rev.preset = reverbPreset
+                }
+            }
+        }
     }
 
     fun release() {
         runCatching { equalizer?.release() }
         runCatching { bassBoost?.release() }
         runCatching { virtualizer?.release() }
+        runCatching { reverb?.release() }
         equalizer = null
         bassBoost = null
         virtualizer = null
+        reverb = null
         sessionId = 0
     }
 }

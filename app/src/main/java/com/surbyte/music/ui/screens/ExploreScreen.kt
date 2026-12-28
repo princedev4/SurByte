@@ -25,9 +25,11 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,10 +46,12 @@ import com.surbyte.music.ui.components.TrackRow
 import com.surbyte.music.ui.components.glassRimBrush
 import com.surbyte.music.ui.theme.SurByteColors
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExploreScreen(
     state: UiState,
     onLoadExplore: (genre: String, time: String, moodLabel: String?, moodQuery: String?) -> Unit,
+    onRefreshExplore: () -> Unit = {},
     onPlay: (Track, List<Track>) -> Unit,
     onToggleFav: (Track) -> Unit,
     onOpenPlaylist: (Track) -> Unit,
@@ -56,6 +60,11 @@ fun ExploreScreen(
     val accent = state.accentColor
     val times = listOf("week" to "This Week", "month" to "This Month", "allTime" to "All-Time")
 
+    PullToRefreshBox(
+        isRefreshing = state.exploreRefreshing,
+        onRefresh = onRefreshExplore,
+        modifier = Modifier.fillMaxSize(),
+    ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 12.dp, bottom = if (state.currentTrack != null) 168.dp else 104.dp),
@@ -243,5 +252,6 @@ fun ExploreScreen(
                 }
             }
         }
+    }
     }
 }

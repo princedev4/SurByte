@@ -14,6 +14,8 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.surbyte.music.data.AudiusApi
+import com.surbyte.music.data.DownloadEntry
+import com.surbyte.music.data.DownloadManager
 import com.surbyte.music.data.LyricsApi
 import com.surbyte.music.data.PrefsStore
 import com.surbyte.music.data.ScrobbleApi
@@ -32,6 +34,7 @@ import com.surbyte.music.model.Track
 import com.surbyte.music.model.UpdateInfo
 import com.surbyte.music.source.SourceHealth
 import com.surbyte.music.source.SourceRegistry
+import com.surbyte.music.ui.components.ArtworkPaletteExtractor
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -49,6 +52,7 @@ data class UiState(
     val homeShelves: HomeShelves = HomeShelves(),
     val homeGenreTracks: List<Track> = emptyList(),
     val homeLoading: Boolean = true,
+    val homeRefreshing: Boolean = false,
     val homeError: String? = null,
 
     val exploreTime: String = "week",
@@ -56,9 +60,11 @@ data class UiState(
     val exploreMoodLabel: String? = null,
     val exploreTracks: List<Track> = emptyList(),
     val exploreLoading: Boolean = false,
+    val exploreRefreshing: Boolean = false,
     val exploreError: String? = null,
 
     val searchQuery: String = "",
+    val searchFilter: String = "All",
     val searchResults: List<Track> = emptyList(),
     val searchLoading: Boolean = false,
     val searchLoadingMore: Boolean = false,
@@ -75,6 +81,9 @@ data class UiState(
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val volume: Float = 0.94f,
     val playbackError: String? = null,
+    val activeAudioFormat: String = "Auto",
+    val auraAccentColor: Color? = null,
+    val auraSecondaryColor: Color? = null,
 
     val sleepMinutesLeft: Int? = null,
     val sleepSecondsLeft: Int = 0,
@@ -92,6 +101,8 @@ data class UiState(
     val localScanning: Boolean = false,
     val sourceHealth: List<SourceHealth> = emptyList(),
     val checkingSources: Boolean = false,
+    val downloads: Map<String, DownloadEntry> = emptyMap(),
+    val downloadStorageBytes: Long = 0L,
     val playCounts: Map<String, Int> = emptyMap(),
     val recentSearches: List<String> = emptyList(),
     val settings: AppSettings = AppSettings(),
@@ -112,7 +123,7 @@ data class UiState(
 
     val accentColor: Color
         get() = if (settings.accentMode == AccentMode.DYNAMIC.id) {
-            currentTrack?.accentColor ?: Color(0xFFFF334B)
+            auraAccentColor ?: currentTrack?.accentColor ?: Color(0xFFFF334B)
         } else {
             Color(AccentMode.fromId(settings.accentMode).hex)
         }
@@ -152,6 +163,7 @@ data class UiState(
 class SurByteViewModel(application: Application) : AndroidViewModel(application) {
     private val store = PrefsStore(application)
     val sources = SourceRegistry(application)
+    val downloadManager = DownloadManager(application, viewModelScope)
     private val initialSettings = store.loadSettings()
 
     private val _state = MutableStateFlow(
@@ -176,6 +188,11 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         connectController()
+        viewModelScope.launch {
+            downloadManager.downloads.collect { map ->
+                _state.update { it.copy(downloads = map, downloadStorageBytes = downloadManager.totalStorageBytes()) }
+            }
+        }
         loadHome(initialSettings.defaultHomeGenre.ifBlank { "All" })
         loadExplore("All", "week", null)
         refreshLocalLibrary()
@@ -260,6 +277,7 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
             if (track != null) {
                 recordHistory(track)
                 fetchLyricsFor(track)
+                extractAuraPalette(track)
                 val token = _state.value.settings.listenBrainzToken
                 if (token.isNotBlank()) {
                     viewModelScope.launch { ScrobbleApi.submitNowPlaying(track, token) }
@@ -288,6 +306,7 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
                             positionMs = pos,
                             durationMs = dur,
                             isPlaying = ctrl.isPlaying,
+                            activeAudioFormat = SurBytePlaybackService.activeAudioFormatSummary,
                             sleepSecondsLeft = sleepSecs,
                             sleepMinutesLeft = if (sleepSecs > 0) ((sleepSecs + 59) / 60) else null,
                             stopAfterTrack = sleepStop,
@@ -334,9 +353,15 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
         loadHome(genre)
     }
 
-    fun loadHome(genre: String = _state.value.selectedHomeGenre) {
+    fun loadHome(genre: String = _state.value.selectedHomeGenre, isRefresh: Boolean = false) {
         viewModelScope.launch {
-            _state.update { it.copy(homeLoading = true, homeError = null) }
+            _state.update {
+                it.copy(
+                    homeLoading = !isRefresh && it.homeShelves.trending.isEmpty() && it.homeGenreTracks.isEmpty(),
+                    homeRefreshing = isRefresh,
+                    homeError = null,
+                )
+            }
             runCatching {
                 if (genre == "All") {
                     val s = _state.value.settings
@@ -382,28 +407,30 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
                                 ),
                                 homeGenreTracks = emptyList(),
                                 homeLoading = false,
+                                homeRefreshing = false,
                             )
                         }
                     }
                 } else {
                     val list = sources.getTrendingAll(_state.value.settings, genre, 35, "week")
                     _state.update {
-                        it.copy(homeGenreTracks = list, homeLoading = false)
+                        it.copy(homeGenreTracks = list, homeLoading = false, homeRefreshing = false)
                     }
                 }
             }.onFailure { e ->
-                _state.update { it.copy(homeLoading = false, homeError = e.message ?: "Failed to load catalog") }
+                _state.update { it.copy(homeLoading = false, homeRefreshing = false, homeError = e.message ?: "Failed to load catalog") }
             }
         }
     }
 
-    fun loadExplore(genre: String, time: String, moodLabel: String?, moodQuery: String? = null) {
+    fun loadExplore(genre: String, time: String, moodLabel: String?, moodQuery: String? = null, isRefresh: Boolean = false) {
         _state.update {
             it.copy(
                 exploreGenre = genre,
                 exploreTime = time,
                 exploreMoodLabel = moodLabel,
-                exploreLoading = true,
+                exploreLoading = !isRefresh,
+                exploreRefreshing = isRefresh,
                 exploreError = null,
             )
         }
@@ -415,11 +442,15 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
                     sources.getTrendingAll(_state.value.settings, genre, 30, time)
                 }
             }.onSuccess { list ->
-                _state.update { it.copy(exploreTracks = list, exploreLoading = false) }
+                _state.update { it.copy(exploreTracks = list, exploreLoading = false, exploreRefreshing = false) }
             }.onFailure { e ->
-                _state.update { it.copy(exploreLoading = false, exploreError = e.message ?: "Failed to load charts") }
+                _state.update { it.copy(exploreLoading = false, exploreRefreshing = false, exploreError = e.message ?: "Failed to load charts") }
             }
         }
+    }
+
+    fun setSearchFilter(filter: String) {
+        _state.update { it.copy(searchFilter = filter) }
     }
 
     fun updateSearchQuery(q: String) {
@@ -551,6 +582,9 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
         if (q.isNotEmpty()) updateSearchQuery(q)
     }
 
+    private fun resolveOfflineFirst(t: Track): Track =
+        downloadManager.offlineTrackFor(t.id) ?: t
+
     fun playTrack(track: Track, list: List<Track> = listOf(track)) {
         if (track.sourceId == "youtube") {
             controller?.pause()
@@ -558,14 +592,15 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
             recordHistory(track)
             return
         }
-        val audioList = list.filter { it.sourceId != "youtube" }
-        val queue = if (audioList.isEmpty()) listOf(track) else audioList
-        val idx = queue.indexOfFirst { it.id == track.id }.takeIf { it >= 0 } ?: 0
+        val audioList = list.filter { it.sourceId != "youtube" }.map(::resolveOfflineFirst)
+        val resolvedTrack = resolveOfflineFirst(track)
+        val queue = if (audioList.isEmpty()) listOf(resolvedTrack) else audioList
+        val idx = queue.indexOfFirst { it.id == resolvedTrack.id }.takeIf { it >= 0 } ?: 0
         _state.update {
             it.copy(
                 queue = queue,
                 currentIndex = idx,
-                durationMs = track.durationSec * 1000L,
+                durationMs = resolvedTrack.durationSec * 1000L,
                 positionMs = 0L,
                 playbackError = null,
             )
@@ -582,8 +617,21 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
             ctrl.prepare()
             ctrl.play()
         }
-        recordHistory(track)
-        fetchLyricsFor(track)
+        recordHistory(resolvedTrack)
+        fetchLyricsFor(resolvedTrack)
+        extractAuraPalette(resolvedTrack)
+    }
+
+    private fun extractAuraPalette(track: Track) {
+        viewModelScope.launch {
+            val extracted = ArtworkPaletteExtractor.extract(getApplication(), track.artworkUrl)
+            _state.update {
+                it.copy(
+                    auraAccentColor = extracted?.first,
+                    auraSecondaryColor = extracted?.second,
+                )
+            }
+        }
     }
 
     fun togglePlayPause() {
@@ -624,9 +672,23 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         val insertIdx = (_state.value.currentIndex + 1).coerceIn(0, q.size)
-        val updated = q.toMutableList().apply { add(insertIdx, track) }
+        val updated = q.toMutableList().apply { add(insertIdx, resolveOfflineFirst(track)) }
         _state.update { it.copy(queue = updated) }
-        ctrl.addMediaItem(insertIdx, track.toMediaItem())
+        ctrl.addMediaItem(insertIdx, resolveOfflineFirst(track).toMediaItem())
+        store.saveLastQueue(updated, _state.value.currentIndex, _state.value.positionMs)
+    }
+
+    fun playLastInQueue(track: Track) {
+        val ctrl = controller
+        val q = _state.value.queue
+        if (q.isEmpty() || ctrl == null) {
+            playTrack(track, listOf(track))
+            return
+        }
+        val resolved = resolveOfflineFirst(track)
+        val updated = q + resolved
+        _state.update { it.copy(queue = updated) }
+        ctrl.addMediaItem(resolved.toMediaItem())
         store.saveLastQueue(updated, _state.value.currentIndex, _state.value.positionMs)
     }
 
@@ -797,6 +859,34 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
         store.savePlaylists(next)
     }
 
+    fun duplicatePlaylist(id: String) {
+        val orig = _state.value.playlists.firstOrNull { it.id == id } ?: return
+        val copyPl = orig.copy(id = "pl_${System.currentTimeMillis()}", name = "${orig.name} (Copy)")
+        val next = listOf(copyPl) + _state.value.playlists
+        _state.update { it.copy(playlists = next) }
+        store.savePlaylists(next)
+    }
+
+    fun moveTrackInPlaylist(playlistId: String, from: Int, to: Int) {
+        val next = _state.value.playlists.map { pl ->
+            if (pl.id != playlistId || from !in pl.tracks.indices || to !in pl.tracks.indices) pl
+            else {
+                val list = pl.tracks.toMutableList()
+                val item = list.removeAt(from)
+                list.add(to, item)
+                pl.copy(tracks = list)
+            }
+        }
+        _state.update { it.copy(playlists = next) }
+        store.savePlaylists(next)
+    }
+
+    fun downloadTrack(track: Track) = downloadManager.startDownload(track)
+    fun pauseDownload(trackId: String) = downloadManager.pauseDownload(trackId)
+    fun resumeDownload(trackId: String) = downloadManager.resumeDownload(trackId)
+    fun retryDownload(trackId: String) = downloadManager.retryDownload(trackId)
+    fun deleteDownload(trackId: String) = downloadManager.deleteDownload(trackId)
+
     fun fetchLyricsFor(track: Track?) {
         lyricsJob?.cancel()
         if (track == null || !_state.value.settings.autoFetchLyrics) {
@@ -820,6 +910,7 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
             preset = EqPreset.fromId(next.eqPreset),
             bassStrength = next.bassBoostStrength,
             virtualizerStrength = next.virtualizerStrength,
+            reverbPreset = next.reverbPreset.toShort(),
         )
     }
 

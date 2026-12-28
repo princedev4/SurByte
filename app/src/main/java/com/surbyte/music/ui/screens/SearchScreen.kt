@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -60,6 +61,7 @@ import java.net.URLEncoder
 fun SearchScreen(
     state: UiState,
     onQueryChange: (String) -> Unit,
+    onSelectFilter: (String) -> Unit = {},
     onSubmitSearch: (String) -> Unit,
     onRemoveRecent: (String) -> Unit,
     onClearRecent: () -> Unit,
@@ -293,40 +295,44 @@ fun SearchScreen(
                 }
             }
         } else {
-            // Compact Full-Songs vs +30s Previews chip row (clean, no big red YouTube popup!)
+            // Compact Full-Songs vs +30s Previews chip row + Search Category Filter Tabs
             item {
-                Row(
+                LazyRow(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (!includePreviews) accent else Color(0x18FFFFFF))
-                            .clickable { if (includePreviews) onTogglePreviews(false) }
-                            .padding(horizontal = 13.dp, vertical = 6.dp),
-                    ) {
-                        Text(
-                            "Full Songs Only",
-                            color = if (!includePreviews) Color.Black else Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
+                    items(listOf("All", "Songs", "Artists", "Albums", "Local")) { filter ->
+                        val active = state.searchFilter == filter
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (active) Color.White else Color(0x18FFFFFF))
+                                .clickable { onSelectFilter(filter) }
+                                .padding(horizontal = 13.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                filter,
+                                color = if (active) Color.Black else Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (includePreviews) accent else Color(0x18FFFFFF))
-                            .clickable { if (!includePreviews) onTogglePreviews(true) }
-                            .padding(horizontal = 13.dp, vertical = 6.dp),
-                    ) {
-                        Text(
-                            "Include 30s Previews",
-                            color = if (includePreviews) Color.Black else Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (includePreviews) accent else Color(0x18FFFFFF))
+                                .clickable { onTogglePreviews(!includePreviews) }
+                                .padding(horizontal = 13.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                if (includePreviews) "30s Previews: ON" else "Full Songs Only",
+                                color = if (includePreviews) Color.Black else Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
                 }
             }
@@ -354,13 +360,25 @@ fun SearchScreen(
                 }
             }
 
+            val qLower = state.searchQuery.trim().lowercase()
+            val displayedResults = when (state.searchFilter) {
+                "Artists" -> state.searchResults.filter { it.artist.lowercase().contains(qLower) }
+                "Albums" -> state.searchResults.filter { it.album.lowercase().contains(qLower) }
+                "Local" -> state.localTracks.filter {
+                    it.title.lowercase().contains(qLower) ||
+                        it.artist.lowercase().contains(qLower) ||
+                        it.album.lowercase().contains(qLower)
+                }
+                else -> state.searchResults
+            }
+
             if (state.searchLoading) {
                 item {
                     Box(modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = accent)
                     }
                 }
-            } else if (state.searchResults.isEmpty()) {
+            } else if (displayedResults.isEmpty()) {
                 item {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
@@ -381,7 +399,7 @@ fun SearchScreen(
                     }
                 }
             } else {
-                items(state.searchResults, key = { "sr-${it.id}" }) { track ->
+                items(displayedResults, key = { "sr-${it.id}" }) { track ->
                     TrackRow(
                         track = track,
                         isActive = state.currentTrack?.id == track.id,
@@ -391,7 +409,7 @@ fun SearchScreen(
                         compact = state.settings.compactRows,
                         onClick = {
                             onSubmitSearch(state.searchQuery)
-                            onPlay(track, state.searchResults)
+                            onPlay(track, displayedResults)
                         },
                         onToggleFavorite = { onToggleFav(track) },
                         onMore = { onOpenPlaylist(track) },

@@ -45,6 +45,8 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -56,6 +58,7 @@ import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -89,6 +92,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.surbyte.music.data.DownloadStatus
 import com.surbyte.music.model.AppSettings
 import com.surbyte.music.model.EqPreset
 import com.surbyte.music.model.RepeatMode
@@ -96,6 +100,7 @@ import com.surbyte.music.model.Track
 import com.surbyte.music.state.UiState
 import com.surbyte.music.ui.components.EqBars
 import com.surbyte.music.ui.components.MotionAuraBackground
+import com.surbyte.music.ui.components.PulseVisualizer
 import com.surbyte.music.ui.components.TrackArtwork
 import com.surbyte.music.ui.components.formatDuration
 import com.surbyte.music.ui.theme.SurByteColors
@@ -123,6 +128,7 @@ fun NowPlayingScreen(
     onSleepTimer: (Int) -> Unit,
     onStopAfterTrack: (Boolean) -> Unit,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
+    onDownloadTrack: (Track) -> Unit = {},
 ) {
     val track = state.currentTrack ?: return
     val context = LocalContext.current
@@ -460,6 +466,21 @@ fun NowPlayingScreen(
                                     valueRange = 0f..1000f,
                                     colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White),
                                 )
+                                Text("Reverb Environment", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    listOf(0 to "None", 1 to "Room", 3 to "Hall", 5 to "Large Hall", 6 to "Plate").forEach { (pid, lbl) ->
+                                        val active = state.settings.reverbPreset == pid
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(if (active) Color.White else Color(0x1CFFFFFF))
+                                                .clickable { onUpdateSettings { it.copy(reverbPreset = pid) } }
+                                                .padding(horizontal = 11.dp, vertical = 5.dp),
+                                        ) {
+                                            Text(lbl, color = if (active) Color.Black else Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
                             }
 
                             // Speed & Sleep Timer
@@ -528,6 +549,7 @@ fun NowPlayingScreen(
                                 ) {
                                     Text("Stats for Nerds", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                                     StatLine("Source", sourceLabel)
+                                    StatLine("Audio Output", state.activeAudioFormat)
                                     StatLine("Engine", "Jetpack Media3 (ExoPlayer)")
                                     StatLine("Speed", formatSpeed(state.settings.playbackSpeed))
                                     StatLine("Track ID", track.id)
@@ -646,19 +668,55 @@ fun NowPlayingScreen(
                 }
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(13.dp))
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0x28FFFFFF))
+                        .clickable {
+                            val shareText = "Listening to \"${track.title}\" by ${track.artist} on SurByte!"
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, shareText)
+                            }
+                            runCatching { context.startActivity(Intent.createChooser(send, "Share Track")) }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Share, contentDescription = "Share", tint = Color.White, modifier = Modifier.size(19.dp))
+                }
+                val dl = state.downloads[track.id]
+                val canDownload = track.sourceId in setOf("audius", "jamendo", "subsonic", "jellyfin", "custom") && track.streamUrl.startsWith("http")
+                if (canDownload) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (dl?.status == DownloadStatus.COMPLETED) Color(0xFF34D399) else Color(0x28FFFFFF))
+                            .clickable { if (dl == null) onDownloadTrack(track) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (dl?.status == DownloadStatus.COMPLETED) Icons.Filled.DownloadDone else Icons.Filled.Download,
+                            contentDescription = "Download",
+                            tint = if (dl?.status == DownloadStatus.COMPLETED) Color.Black else Color.White,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(Color.White)
                         .clickable { onOpenPlaylist(track) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = "Add to playlist", tint = Color.Black, modifier = Modifier.size(22.dp))
+                    Icon(Icons.Filled.Add, contentDescription = "Add to playlist", tint = Color.Black, modifier = Modifier.size(21.dp))
                 }
                 val liked = state.favorites.any { it.id == track.id }
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(13.dp))
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(Color.White)
                         .clickable { onToggleFav(track) },
                     contentAlignment = Alignment.Center,
@@ -667,12 +725,18 @@ fun NowPlayingScreen(
                         imageVector = if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                         contentDescription = "Favorite",
                         tint = if (liked) SurByteColors.Red else Color.Black,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(21.dp),
                     )
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
+            if (state.settings.showVisualizer) {
+                Spacer(Modifier.height(10.dp))
+                PulseVisualizer(isPlaying = state.isPlaying, color = Color.White)
+                Spacer(Modifier.height(6.dp))
+            } else {
+                Spacer(Modifier.height(16.dp))
+            }
 
             // Sleek slim custom seek bar (NO clunky vertical-bar Material3 thumb!)
             BoxWithConstraints(

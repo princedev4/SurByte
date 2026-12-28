@@ -100,6 +100,7 @@ class PrefsStore(context: Context) {
         val raw = prefs.getString("settings", null) ?: return AppSettings()
         val o = JSONObject(raw)
         AppSettings(
+            themeMode = o.optString("themeMode", "dark"),
             accentMode = o.optString("accentMode", "dynamic"),
             amoledBlack = o.optBoolean("amoledBlack", false),
             compactRows = o.optBoolean("compactRows", false),
@@ -107,9 +108,11 @@ class PrefsStore(context: Context) {
             eqEnabled = o.optBoolean("eqEnabled", false),
             bassBoostStrength = o.optInt("bassBoostStrength", 0),
             virtualizerStrength = o.optInt("virtualizerStrength", 0),
+            reverbPreset = o.optInt("reverbPreset", 0),
             skipSilence = o.optBoolean("skipSilence", false),
             crossfadeSeconds = o.optInt("crossfadeSeconds", 0),
             playbackSpeed = o.optDouble("playbackSpeed", 1.0).toFloat(),
+            showVisualizer = o.optBoolean("showVisualizer", true),
             autoFetchLyrics = o.optBoolean("autoFetchLyrics", true),
             lyricsFontSize = o.optString("lyricsFontSize", "md"),
             autoCheckUpdates = o.optBoolean("autoCheckUpdates", true),
@@ -153,6 +156,7 @@ class PrefsStore(context: Context) {
         s.sourcePriority.forEach { prioArr.put(it) }
         val o = JSONObject()
             .put("sourcePriority", prioArr)
+            .put("themeMode", s.themeMode)
             .put("accentMode", s.accentMode)
             .put("amoledBlack", s.amoledBlack)
             .put("compactRows", s.compactRows)
@@ -160,9 +164,11 @@ class PrefsStore(context: Context) {
             .put("eqEnabled", s.eqEnabled)
             .put("bassBoostStrength", s.bassBoostStrength)
             .put("virtualizerStrength", s.virtualizerStrength)
+            .put("reverbPreset", s.reverbPreset)
             .put("skipSilence", s.skipSilence)
             .put("crossfadeSeconds", s.crossfadeSeconds)
             .put("playbackSpeed", s.playbackSpeed.toDouble())
+            .put("showVisualizer", s.showVisualizer)
             .put("autoFetchLyrics", s.autoFetchLyrics)
             .put("lyricsFontSize", s.lyricsFontSize)
             .put("autoCheckUpdates", s.autoCheckUpdates)

@@ -95,6 +95,7 @@ import com.surbyte.music.model.AccentMode
 import com.surbyte.music.model.AppCatalog
 import com.surbyte.music.model.AppSettings
 import com.surbyte.music.model.EqPreset
+import com.surbyte.music.model.ThemeMode
 import com.surbyte.music.source.SourceHealthState
 import com.surbyte.music.state.UiState
 import com.surbyte.music.ui.theme.SurByteColors
@@ -820,6 +821,21 @@ fun SettingsScreen(
 
                 SettingsPage.APPEARANCE -> {
                     SettingsCard(cardBg) {
+                        Text("Theme Mode", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ThemeMode.entries.forEach { tm ->
+                                val active = s.themeMode == tm.id
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(if (active) accent else Color(0x16FFFFFF))
+                                        .clickable { onUpdateSettings { it.copy(themeMode = tm.id) } }
+                                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                                ) {
+                                    Text(tm.label, color = if (active) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
                         Text("Accent Color", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             AccentMode.entries.forEach { mode ->
@@ -838,6 +854,9 @@ fun SettingsScreen(
                                     Text(mode.label, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
+                        }
+                        SettingToggle("SurByte Pulse Visualizer", "Music-reactive waveform on Now Playing", s.showVisualizer, accent) { v ->
+                            onUpdateSettings { it.copy(showVisualizer = v) }
                         }
                         SettingToggle("Pure Black (AMOLED)", "True #000000 OLED canvas", s.amoledBlack, accent) { v ->
                             onUpdateSettings { it.copy(amoledBlack = v) }

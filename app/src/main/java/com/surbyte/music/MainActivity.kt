@@ -127,7 +127,11 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val state by vm.state.collectAsState()
-            SurByteTheme(accent = state.accentColor, amoled = state.settings.amoledBlack) {
+            SurByteTheme(
+                accent = state.accentColor,
+                amoled = state.settings.amoledBlack,
+                themeMode = state.settings.themeMode,
+            ) {
                 SurByteRoot(vm = vm, onRequestAudioPermission = ::requestAudioPermission)
             }
         }
@@ -203,11 +207,13 @@ private fun SurByteRoot(
                         onOpenPlaylist = vm::openPlaylistSheet,
                         onOpenSettings = { vm.setSettingsOpen(true) },
                         onRetry = { vm.loadHome() },
+                        onRefresh = { vm.loadHome(isRefresh = true) },
                     )
 
                     AppTab.EXPLORE -> ExploreScreen(
                         state = state,
                         onLoadExplore = vm::loadExplore,
+                        onRefreshExplore = { vm.loadExplore(state.exploreGenre, state.exploreTime, state.exploreMoodLabel, null, isRefresh = true) },
                         onPlay = vm::playTrack,
                         onToggleFav = vm::toggleFavorite,
                         onOpenPlaylist = vm::openPlaylistSheet,
@@ -217,6 +223,7 @@ private fun SurByteRoot(
                     AppTab.SEARCH -> SearchScreen(
                         state = state,
                         onQueryChange = vm::updateSearchQuery,
+                        onSelectFilter = vm::setSearchFilter,
                         onSubmitSearch = vm::addRecentSearch,
                         onRemoveRecent = vm::removeRecentSearch,
                         onClearRecent = vm::clearRecentSearches,
@@ -241,6 +248,12 @@ private fun SurByteRoot(
                         onRequestAudioPermission = onRequestAudioPermission,
                         onRefreshLocal = vm::refreshLocalLibrary,
                         onToggleExcludeFolder = vm::toggleExcludedFolder,
+                        onPauseDownload = vm::pauseDownload,
+                        onResumeDownload = vm::resumeDownload,
+                        onRetryDownload = vm::retryDownload,
+                        onDeleteDownload = vm::deleteDownload,
+                        onDuplicatePlaylist = vm::duplicatePlaylist,
+                        onMovePlaylistTrack = vm::moveTrackInPlaylist,
                     )
                 }
             }
@@ -370,6 +383,7 @@ private fun SurByteRoot(
                 onSleepTimer = vm::setSleepTimer,
                 onStopAfterTrack = vm::setStopAfterTrack,
                 onUpdateSettings = vm::updateSettings,
+                onDownloadTrack = vm::downloadTrack,
             )
         }
 
@@ -434,6 +448,28 @@ private fun SurByteRoot(
                             Text("Create Playlist", fontWeight = FontWeight.Bold)
                         }
                         if (targetTrack != null) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = {
+                                        vm.playNextInQueue(targetTrack)
+                                        vm.closePlaylistSheet()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0x28FFFFFF), contentColor = Color.White),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text("Play Next", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                                Button(
+                                    onClick = {
+                                        vm.playLastInQueue(targetTrack)
+                                        vm.closePlaylistSheet()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0x28FFFFFF), contentColor = Color.White),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text("Add to Queue", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                            }
                             state.playlists.forEach { pl ->
                                 val included = pl.tracks.any { it.id == targetTrack.id }
                                 Row(

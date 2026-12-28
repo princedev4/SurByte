@@ -23,16 +23,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.surbyte.music.data.DownloadStatus
 import com.surbyte.music.model.Track
 import com.surbyte.music.state.UiState
 import com.surbyte.music.ui.components.TrackArtwork
@@ -68,6 +76,12 @@ fun LibraryScreen(
     onRequestAudioPermission: () -> Unit,
     onRefreshLocal: () -> Unit,
     onToggleExcludeFolder: (String) -> Unit,
+    onPauseDownload: (String) -> Unit = {},
+    onResumeDownload: (String) -> Unit = {},
+    onRetryDownload: (String) -> Unit = {},
+    onDeleteDownload: (String) -> Unit = {},
+    onDuplicatePlaylist: (String) -> Unit = {},
+    onMovePlaylistTrack: (String, Int, Int) -> Unit = { _, _, _ -> },
 ) {
     var tab by remember { mutableStateOf("favorites") }
     var sortBy by remember { mutableStateOf("default") } // default | title | artist | duration
@@ -161,8 +175,11 @@ fun LibraryScreen(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(
                     listOf(
+                        "offline" to "Offline (${state.downloads.count { it.value.status == DownloadStatus.COMPLETED }})",
                         "local" to "Local (${state.localTracks.size})",
                         "folders" to "Folders (${state.localFolders.size})",
+                        "albums" to "Albums",
+                        "artists" to "Artists",
                         "favorites" to "Favorites (${state.favorites.size})",
                         "playlists" to "Playlists (${state.playlists.size})",
                         "mostplayed" to "Most Played (${state.mostPlayed.size})",
@@ -208,6 +225,156 @@ fun LibraryScreen(
         }
 
         when {
+            tab == "offline" -> {
+                val entries = state.downloads.values.toList()
+                val completedTracks = entries.filter { it.status == DownloadStatus.COMPLETED }.map { it.track }
+                val mb = state.downloadStorageBytes / (1024f * 1024f)
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Offline Storage: %.1f MB".format(mb),
+                            color = SurByteColors.TextSecondary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        if (completedTracks.isNotEmpty()) {
+                            Button(
+                                onClick = { onPlay(completedTracks.first(), completedTracks) },
+                                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black),
+                            ) {
+                                Text("Play Offline", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+                if (entries.isEmpty()) {
+                    item {
+                        Text(
+                            "No offline downloads yet. Tap the Download icon on permitted songs (Audius, Jamendo, Subsonic, Jellyfin) in Now Playing.",
+                            color = SurByteColors.TextSecondary,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(vertical = 24.dp),
+                        )
+                    }
+                } else {
+                    items(entries, key = { "dl-${it.track.id}" }) { entry ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(Color(0x14FFFFFF))
+                                .clickable(enabled = entry.status == DownloadStatus.COMPLETED) {
+                                    onPlay(entry.track, completedTracks)
+                                }
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                TrackArtwork(track = entry.track, size = 44.dp, cornerRadius = 10.dp)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(entry.track.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text(
+                                        "${entry.track.artist} • ${entry.status.name.lowercase().replaceFirstChar { it.uppercase() }}",
+                                        color = SurByteColors.TextSecondary,
+                                        fontSize = 11.5.sp,
+                                    )
+                                }
+                                when (entry.status) {
+                                    DownloadStatus.DOWNLOADING -> IconButton(onClick = { onPauseDownload(entry.track.id) }) {
+                                        Icon(Icons.Filled.Pause, contentDescription = "Pause", tint = Color.White)
+                                    }
+                                    DownloadStatus.PAUSED -> IconButton(onClick = { onResumeDownload(entry.track.id) }) {
+                                        Icon(Icons.Filled.PlayArrow, contentDescription = "Resume", tint = accent)
+                                    }
+                                    DownloadStatus.FAILED -> IconButton(onClick = { onRetryDownload(entry.track.id) }) {
+                                        Icon(Icons.Filled.Refresh, contentDescription = "Retry", tint = accent)
+                                    }
+                                    DownloadStatus.COMPLETED -> {}
+                                }
+                                IconButton(onClick = { onDeleteDownload(entry.track.id) }) {
+                                    Icon(Icons.Filled.DeleteOutline, contentDescription = "Delete", tint = SurByteColors.TextMuted)
+                                }
+                            }
+                            if (entry.status == DownloadStatus.DOWNLOADING || entry.status == DownloadStatus.PAUSED) {
+                                LinearProgressIndicator(
+                                    progress = { entry.progress },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = accent,
+                                    trackColor = Color(0x22FFFFFF),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            tab == "albums" -> {
+                val allKnown = (state.localTracks + state.favorites + state.history).distinctBy { it.id }
+                val grouped = allKnown.filter { it.album.isNotBlank() }.groupBy { it.album }
+                if (grouped.isEmpty()) {
+                    item {
+                        Text("No album metadata indexed yet. Scan Local Music or play tracks.", color = SurByteColors.TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(vertical = 24.dp))
+                    }
+                } else {
+                    items(grouped.entries.toList(), key = { "alb-${it.key}" }) { (album, tracks) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(Color(0x12FFFFFF))
+                                .clickable { onPlay(tracks.first(), tracks) }
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TrackArtwork(track = tracks.firstOrNull(), size = 48.dp, cornerRadius = 11.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(album, color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                                Text("${tracks.first().artist} • ${tracks.size} tracks", color = SurByteColors.TextSecondary, fontSize = 12.sp)
+                            }
+                            Icon(Icons.Filled.PlayArrow, contentDescription = "Play album", tint = accent)
+                        }
+                    }
+                }
+            }
+
+            tab == "artists" -> {
+                val allKnown = (state.localTracks + state.favorites + state.history).distinctBy { it.id }
+                val grouped = allKnown.filter { it.artist.isNotBlank() }.groupBy { it.artist }
+                if (grouped.isEmpty()) {
+                    item {
+                        Text("No artists indexed yet. Scan Local Music or play tracks.", color = SurByteColors.TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(vertical = 24.dp))
+                    }
+                } else {
+                    items(grouped.entries.toList(), key = { "art-${it.key}" }) { (artist, tracks) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(Color(0x12FFFFFF))
+                                .clickable { onPlay(tracks.first(), tracks) }
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TrackArtwork(track = tracks.firstOrNull(), size = 48.dp, cornerRadius = 24.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(artist, color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                                Text("${tracks.size} tracks", color = SurByteColors.TextSecondary, fontSize = 12.sp)
+                            }
+                            Icon(Icons.Filled.PlayArrow, contentDescription = "Play artist", tint = accent)
+                        }
+                    }
+                }
+            }
+
             tab == "local" -> {
                 if (!state.hasLocalPermission) {
                     item {
@@ -391,6 +558,17 @@ fun LibraryScreen(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(activePlaylist.name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                        if (sorted.isNotEmpty()) {
+                            IconButton(onClick = {
+                                val sh = sorted.shuffled()
+                                onPlay(sh.first(), sh)
+                            }) {
+                                Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle playlist", tint = accent)
+                            }
+                        }
+                        IconButton(onClick = { onDuplicatePlaylist(activePlaylist.id) }) {
+                            Icon(Icons.Filled.ContentCopy, contentDescription = "Duplicate", tint = Color.White, modifier = Modifier.size(19.dp))
+                        }
                         IconButton(onClick = { renameTarget = activePlaylist.id to activePlaylist.name }) {
                             Icon(Icons.Filled.Edit, contentDescription = "Rename", tint = accent)
                         }
@@ -398,17 +576,34 @@ fun LibraryScreen(
                     Spacer(Modifier.height(8.dp))
                 }
                 items(sorted, key = { "plt-${it.id}" }) { track ->
-                    TrackRow(
-                        track = track,
-                        isActive = state.currentTrack?.id == track.id,
-                        isPlaying = state.currentTrack?.id == track.id && state.isPlaying,
-                        isFavorite = state.favorites.any { it.id == track.id },
-                        accent = accent,
-                        compact = state.settings.compactRows,
-                        onClick = { onPlay(track, sorted) },
-                        onToggleFavorite = { onToggleFav(track) },
-                        onMore = { onRemoveFromPlaylist(activePlaylist.id, track) },
-                    )
+                    val origIdx = activePlaylist.tracks.indexOfFirst { it.id == track.id }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            TrackRow(
+                                track = track,
+                                isActive = state.currentTrack?.id == track.id,
+                                isPlaying = state.currentTrack?.id == track.id && state.isPlaying,
+                                isFavorite = state.favorites.any { it.id == track.id },
+                                accent = accent,
+                                compact = state.settings.compactRows,
+                                onClick = { onPlay(track, sorted) },
+                                onToggleFavorite = { onToggleFav(track) },
+                                onMore = { onRemoveFromPlaylist(activePlaylist.id, track) },
+                            )
+                        }
+                        if (sortBy == "default" && origIdx >= 0) {
+                            if (origIdx > 0) {
+                                IconButton(onClick = { onMovePlaylistTrack(activePlaylist.id, origIdx, origIdx - 1) }, modifier = Modifier.size(26.dp)) {
+                                    Icon(Icons.Filled.ArrowUpward, contentDescription = "Up", tint = SurByteColors.TextMuted, modifier = Modifier.size(15.dp))
+                                }
+                            }
+                            if (origIdx < activePlaylist.tracks.lastIndex) {
+                                IconButton(onClick = { onMovePlaylistTrack(activePlaylist.id, origIdx, origIdx + 1) }, modifier = Modifier.size(26.dp)) {
+                                    Icon(Icons.Filled.ArrowDownward, contentDescription = "Down", tint = SurByteColors.TextMuted, modifier = Modifier.size(15.dp))
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

@@ -31,9 +31,11 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +65,7 @@ private fun greeting(): String {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     state: UiState,
@@ -72,6 +75,7 @@ fun HomeScreen(
     onOpenPlaylist: (Track) -> Unit,
     onOpenSettings: () -> Unit,
     onRetry: () -> Unit,
+    onRefresh: () -> Unit = onRetry,
 ) {
     val accent = state.accentColor
     val primaryList = if (state.selectedHomeGenre == "All") state.homeShelves.trending else state.homeGenreTracks
@@ -79,6 +83,11 @@ fun HomeScreen(
     val trendingShelf = primaryList.drop(1).take(10)
     val quickPicks = primaryList.drop(11)
 
+    PullToRefreshBox(
+        isRefreshing = state.homeRefreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
+    ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 12.dp, bottom = if (state.currentTrack != null) 168.dp else 104.dp),
@@ -386,6 +395,7 @@ fun HomeScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -442,5 +452,6 @@ private fun TrackShelf(
                 }
             }
         }
+    }
     }
 }

@@ -69,6 +69,7 @@ enum class EqPreset(
 
 enum class AccentMode(val id: String, val label: String, val hex: Long) {
     DYNAMIC("dynamic", "Dynamic Art", 0xFFFF334B),
+    BLUE("blue", "Liquid Blue", 0xFF3B82F6),
     RED("red", "SurByte Red", 0xFFFF334B),
     CORAL("coral", "Coral", 0xFFFF5E7E),
     VIOLET("violet", "Violet", 0xFF9B7CFF),
@@ -77,6 +78,16 @@ enum class AccentMode(val id: String, val label: String, val hex: Long) {
 
     companion object {
         fun fromId(id: String): AccentMode = entries.firstOrNull { it.id == id } ?: DYNAMIC
+    }
+}
+
+enum class ThemeMode(val id: String, val label: String) {
+    DARK("dark", "Dark"),
+    LIGHT("light", "Light"),
+    SYSTEM("system", "System");
+
+    companion object {
+        fun fromId(id: String): ThemeMode = entries.firstOrNull { it.id == id } ?: DARK
     }
 }
 
@@ -90,6 +101,7 @@ enum class AppTab(val label: String) {
 }
 
 data class AppSettings(
+    val themeMode: String = ThemeMode.DARK.id,
     val accentMode: String = AccentMode.DYNAMIC.id,
     val amoledBlack: Boolean = false,
     val compactRows: Boolean = false,
@@ -97,9 +109,11 @@ data class AppSettings(
     val eqEnabled: Boolean = false,
     val bassBoostStrength: Int = 0,     // 0..1000
     val virtualizerStrength: Int = 0,   // 0..1000
+    val reverbPreset: Int = 0,          // 0=None, 1=SmallRoom..6=Plate
     val skipSilence: Boolean = false,
     val crossfadeSeconds: Int = 0,      // 0..12
     val playbackSpeed: Float = 1.0f,
+    val showVisualizer: Boolean = true,
     val autoFetchLyrics: Boolean = true,
     val lyricsFontSize: String = "md",  // sm | md | lg
     val autoCheckUpdates: Boolean = true,

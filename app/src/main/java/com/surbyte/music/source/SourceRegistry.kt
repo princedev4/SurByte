@@ -6,6 +6,7 @@ import com.surbyte.music.model.Track
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Echo-inspired central pluggable Extension / Source Registry for SurByte.
@@ -39,6 +40,12 @@ class SourceRegistry(context: Context) {
         return activeSources.sortedBy { orderMap[it.id] ?: 99 }
     }
 
+    private fun dedupeKey(t: Track): String {
+        val normTitle = t.title.lowercase().replace(Regex("[^a-z0-9]"), "")
+        val normArtist = t.artist.lowercase().replace(Regex("[^a-z0-9]"), "")
+        return if (normTitle.length >= 3) "${normTitle}_${normArtist}" else t.id
+    }
+
     suspend fun searchAll(
         settings: AppSettings,
         query: String,
@@ -48,19 +55,22 @@ class SourceRegistry(context: Context) {
         val enabled = orderedSources(settings).filter { it.isEnabled(settings) && it.isConfigured(settings) }
         val lists = enabled.map { src ->
             async {
-                runCatching { src.search(settings, query, limitPerSource, offset) }
-                    .getOrDefault(emptyList())
+                withTimeoutOrNull(9_000L) {
+                    runCatching { src.search(settings, query, limitPerSource, offset) }
+                        .getOrDefault(emptyList())
+                } ?: emptyList()
             }
         }.awaitAll()
 
-        // Interleave strictly following user's Echo-style priority order
+        // Interleave strictly following user's priority order + smart cross-source deduplication
         val out = ArrayList<Track>()
-        val seen = HashSet<String>()
+        val seenIds = HashSet<String>()
+        val seenKeys = HashSet<String>()
         val maxSize = lists.maxOfOrNull { it.size } ?: 0
         for (i in 0 until maxSize) {
             for (list in lists) {
                 val t = list.getOrNull(i) ?: continue
-                if (seen.add(t.id)) out.add(t)
+                if (seenIds.add(t.id) && seenKeys.add(dedupeKey(t))) out.add(t)
             }
         }
         out
@@ -77,18 +87,21 @@ class SourceRegistry(context: Context) {
             .filter { it.id in audioIds && it.isEnabled(settings) && it.isConfigured(settings) }
         val lists = onlineAudio.map { src ->
             async {
-                runCatching { src.getTrending(settings, genre, limitPerSource, time) }
-                    .getOrDefault(emptyList())
+                withTimeoutOrNull(9_000L) {
+                    runCatching { src.getTrending(settings, genre, limitPerSource, time) }
+                        .getOrDefault(emptyList())
+                } ?: emptyList()
             }
         }.awaitAll()
 
         val out = ArrayList<Track>()
-        val seen = HashSet<String>()
+        val seenIds = HashSet<String>()
+        val seenKeys = HashSet<String>()
         val maxSize = lists.maxOfOrNull { it.size } ?: 0
         for (i in 0 until maxSize) {
             for (list in lists) {
                 val t = list.getOrNull(i) ?: continue
-                if (seen.add(t.id)) out.add(t)
+                if (seenIds.add(t.id) && seenKeys.add(dedupeKey(t))) out.add(t)
             }
         }
         out
