@@ -188,6 +188,7 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
     private var controller: MediaController? = null
     private var searchJob: Job? = null
     private var lyricsJob: Job? = null
+    private var radioJob: Job? = null
     private var tickerJob: Job? = null
     private var sleepJob: Job? = null
     private var lastScrobbledId: String? = null
@@ -293,6 +294,9 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
                 recordHistory(track)
                 fetchLyricsFor(track)
                 extractAuraPalette(track)
+                if (newIdx >= _state.value.queue.size - 2) {
+                    appendDiverseRadio(track)
+                }
                 val token = _state.value.settings.listenBrainzToken
                 if (token.isNotBlank()) {
                     viewModelScope.launch { ScrobbleApi.submitNowPlaying(track, token) }
@@ -619,7 +623,19 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
         }
         val audioList = list.filter { it.sourceId != "youtube" }.map(::resolveOfflineFirst)
         val resolvedTrack = resolveOfflineFirst(track)
-        val queue = if (audioList.isEmpty()) listOf(resolvedTrack) else audioList
+        val seedArtist = resolvedTrack.artist.trim().lowercase()
+        val sameArtistCount = audioList.count { it.artist.trim().lowercase() == seedArtist }
+        val isSingleOrSameArtist = audioList.size <= 1 || (sameArtistCount * 2 >= audioList.size)
+
+        val queue = if (audioList.isEmpty()) {
+            listOf(resolvedTrack)
+        } else if (isSingleOrSameArtist) {
+            // Keep selected track first + any different-artist tracks from list, then fill with diverse radio
+            val otherArtists = diversifyByArtist(resolvedTrack, audioList, emptySet())
+            listOf(resolvedTrack) + otherArtists
+        } else {
+            audioList
+        }
         val idx = queue.indexOfFirst { it.id == resolvedTrack.id }.takeIf { it >= 0 } ?: 0
         _state.update {
             it.copy(
@@ -645,6 +661,67 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
         recordHistory(resolvedTrack)
         fetchLyricsFor(resolvedTrack)
         extractAuraPalette(resolvedTrack)
+        if (isSingleOrSameArtist || queue.size - idx <= 3) {
+            appendDiverseRadio(resolvedTrack)
+        }
+    }
+
+    private fun detectRadioGenre(track: Track): String {
+        val hay = "${track.genre} ${track.title} ${track.album} ${track.artist}".lowercase()
+        return when {
+            "bhojpuri" in hay || "pawan singh" in hay || "khesari" in hay || "neelkamal" in hay || "shilpi raj" in hay -> "Bhojpuri"
+            "punjabi" in hay || "aujla" in hay || "diljit" in hay || "sidhu" in hay || "ap dhillon" in hay -> "Punjabi"
+            "haryanvi" in hay || "sapna" in hay -> "Haryanvi"
+            "phonk" in hay || "brazilian" in hay || "drift" in hay || "montagem" in hay -> "Phonk"
+            "bhajan" in hay || "aarti" in hay || "chalisa" in hay -> "Bhajan"
+            "hindi" in hay || "bollywood" in hay || "arijit" in hay || "shreya" in hay || "kumar sanu" in hay || "alka" in hay || "kishore" in hay -> "Bollywood"
+            "south" in hay || "tamil" in hay || "telugu" in hay || "malayalam" in hay -> "South Indian"
+            "lofi" in hay || "lo-fi" in hay || "chill" in hay -> "Lo-Fi"
+            "electronic" in hay || "edm" in hay || "house" in hay -> "Electronic"
+            "hip" in hay || "rap" in hay -> "Hip-Hop/Rap"
+            else -> track.genre.takeIf { it.isNotBlank() && !it.equals("Music", ignoreCase = true) } ?: "All"
+        }
+    }
+
+    private fun diversifyByArtist(
+        seed: Track,
+        candidates: List<Track>,
+        existingIds: Set<String>
+    ): List<Track> {
+        val seedArtist = seed.artist.trim().lowercase()
+        val seenArtists = mutableSetOf(seedArtist)
+        val picked = mutableListOf<Track>()
+        for (c in candidates.shuffled()) {
+            if (c.id == seed.id || c.id in existingIds || c.sourceId == "youtube") continue
+            val normArtist = c.artist.trim().lowercase()
+            if (normArtist.isNotBlank() && normArtist in seenArtists) continue
+            if (normArtist.isNotBlank()) seenArtists.add(normArtist)
+            picked.add(resolveOfflineFirst(c))
+            if (picked.size >= 15) break
+        }
+        return picked
+    }
+
+    private fun appendDiverseRadio(seedTrack: Track) {
+        radioJob?.cancel()
+        radioJob = viewModelScope.launch {
+            val s = _state.value.settings
+            val genre = detectRadioGenre(seedTrack)
+            val trending = runCatching { sources.getTrendingAll(s, genre, 26, "week") }.getOrDefault(emptyList())
+            val searchMix = if (genre != "All") {
+                runCatching { sources.searchAll(s, "$genre hits", 20, 0).tracks }.getOrDefault(emptyList())
+            } else emptyList()
+
+            val currentQueue = _state.value.queue
+            val existingIds = currentQueue.map { it.id }.toSet()
+            val diverse = diversifyByArtist(seedTrack, trending + searchMix, existingIds)
+            if (diverse.isEmpty()) return@launch
+
+            val updatedQueue = _state.value.queue + diverse
+            _state.update { it.copy(queue = updatedQueue) }
+            controller?.addMediaItems(diverse.map { it.toMediaItem() })
+            store.saveLastQueue(updatedQueue, _state.value.currentIndex, _state.value.positionMs)
+        }
     }
 
     private fun extractAuraPalette(track: Track) {
