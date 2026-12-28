@@ -28,6 +28,7 @@ data class Track(
         "custom" -> "PLUGIN"
         "itunes" -> "PREVIEW"
         "jamendo" -> "JAMENDO"
+        "podcast" -> "PODCAST"
         "youtube" -> "YT VIDEO"
         else -> "HD"
     }
@@ -201,7 +202,7 @@ object AppCatalog {
     val GENRES = listOf(
         "All", "Trending", "Bhojpuri", "Bollywood", "Hindi", "Old Hindi",
         "90s Hits", "Punjabi", "Haryanvi", "Phonk", "Brazilian Phonk",
-        "South Indian", "Bhajan", "Party / DJ", "All-Time Hits", "Hip-Hop/Rap",
+        "South Indian", "Bhajan", "Party / DJ", "Podcasts", "All-Time Hits", "Hip-Hop/Rap",
         "Electronic", "Pop", "Lo-Fi", "Rock", "R&B/Soul", "Trap", "House",
         "Deep House", "Synthwave", "Workout", "Romantic",
         "Acoustic", "Indie", "Ambient", "Metal", "Jazz", "Classical", "Soundtrack"
@@ -222,6 +223,7 @@ object AppCatalog {
         MoodCard("gym", "Gym & Energy", "gym bass workout", 0xFF991B1B, 0xFF701A75),
         MoodCard("hiphop", "Hip-Hop & Trap", "indian hip hop rap trap", 0xFF3F3F46, 0xFF78350F),
         MoodCard("edm", "Party & DJ Mix", "bollywood dj remix party", 0xFF6D28D9, 0xFFBE185D),
+        MoodCard("podcasts", "Podcasts & Shows", "podcasts", 0xFF0F766E, 0xFF312E81),
     )
 
     private val SWATCHES = listOf(

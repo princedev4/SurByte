@@ -19,6 +19,8 @@ import com.surbyte.music.data.DownloadManager
 import com.surbyte.music.data.LyricsApi
 import com.surbyte.music.data.PrefsStore
 import com.surbyte.music.data.ScrobbleApi
+import com.surbyte.music.data.SongDnaApi
+import com.surbyte.music.data.SongDnaInfo
 import com.surbyte.music.data.UpdaterApi
 import com.surbyte.music.media.SurBytePlaybackService
 import com.surbyte.music.model.AccentMode
@@ -32,6 +34,7 @@ import com.surbyte.music.model.RepeatMode
 import com.surbyte.music.model.ReplayStats
 import com.surbyte.music.model.Track
 import com.surbyte.music.model.UpdateInfo
+import com.surbyte.music.source.PodcastApi
 import com.surbyte.music.source.SourceHealth
 import com.surbyte.music.source.SourceRegistry
 import com.surbyte.music.ui.components.ArtworkPaletteExtractor
@@ -91,6 +94,9 @@ data class UiState(
 
     val lyrics: LyricsResult = LyricsResult(),
     val lyricsLoading: Boolean = false,
+    val songDna: SongDnaInfo? = null,
+    val songDnaLoading: Boolean = false,
+    val importingPlaylist: Boolean = false,
 
     val favorites: List<Track> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
@@ -425,6 +431,11 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
                             )
                         }
                     }
+                } else if (genre == "Podcasts") {
+                    val pods = PodcastApi.searchEpisodes("music", 18)
+                    _state.update {
+                        it.copy(homeGenreTracks = pods, homeLoading = false, homeRefreshing = false)
+                    }
                 } else {
                     val list = sources.getTrendingAll(_state.value.settings, genre, 35, "week")
                     _state.update {
@@ -450,10 +461,10 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
         }
         viewModelScope.launch {
             runCatching {
-                if (!moodQuery.isNullOrBlank()) {
-                    sources.searchAll(_state.value.settings, moodQuery, 30, 0)
-                } else {
-                    sources.getTrendingAll(_state.value.settings, genre, 30, time)
+                when {
+                    moodQuery == "podcasts" || genre == "Podcasts" -> PodcastApi.searchEpisodes("music", 18)
+                    !moodQuery.isNullOrBlank() -> sources.searchAll(_state.value.settings, moodQuery, 30, 0)
+                    else -> sources.getTrendingAll(_state.value.settings, genre, 30, time)
                 }
             }.onSuccess { list ->
                 _state.update { it.copy(exploreTracks = list, exploreLoading = false, exploreRefreshing = false) }
@@ -893,6 +904,67 @@ class SurByteViewModel(application: Application) : AndroidViewModel(application)
         }
         _state.update { it.copy(playlists = next) }
         store.savePlaylists(next)
+    }
+
+    fun loadSongDna(track: Track) {
+        viewModelScope.launch {
+            _state.update { it.copy(songDnaLoading = true, songDna = null) }
+            val dna = SongDnaApi.fetchArtistDna(track.artist)
+            _state.update { it.copy(songDna = dna, songDnaLoading = false) }
+        }
+    }
+
+    fun importPlaylistFromText(name: String, rawText: String, onDone: (Int) -> Unit) {
+        val cleanName = name.trim().ifBlank { "Imported Playlist" }
+        val lines = rawText.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotBlank() && !it.startsWith("#EXTM3U") }
+            .toList()
+        if (lines.isEmpty()) {
+            onDone(0)
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(importingPlaylist = true) }
+            val matched = ArrayList<Track>()
+            var pendingTitle: String? = null
+            for (line in lines.take(40)) {
+                if (line.startsWith("#EXTINF:")) {
+                    pendingTitle = line.substringAfter(",", "").trim().ifBlank { null }
+                    continue
+                }
+                if (line.startsWith("http://") || line.startsWith("https://")) {
+                    val t = pendingTitle ?: line.substringAfterLast("/").substringBefore("?")
+                    matched.add(
+                        Track(
+                            id = "m3u_${line.hashCode()}",
+                            title = t.ifBlank { "Imported Stream" },
+                            artist = "M3U Stream",
+                            streamUrl = line,
+                            sourceId = "custom",
+                        )
+                    )
+                    pendingTitle = null
+                } else if (!line.startsWith("#")) {
+                    val found = sources.searchAll(_state.value.settings, line, 3, 0)
+                        .firstOrNull { it.sourceId != "youtube" }
+                    if (found != null) matched.add(found)
+                }
+            }
+            if (matched.isNotEmpty()) {
+                val pl = Playlist(
+                    id = "pl_${System.currentTimeMillis()}",
+                    name = cleanName,
+                    tracks = matched.distinctBy { it.id },
+                )
+                val next = listOf(pl) + _state.value.playlists
+                _state.update { it.copy(playlists = next, importingPlaylist = false) }
+                store.savePlaylists(next)
+            } else {
+                _state.update { it.copy(importingPlaylist = false) }
+            }
+            onDone(matched.size)
+        }
     }
 
     fun downloadTrack(track: Track) = downloadManager.startDownload(track)

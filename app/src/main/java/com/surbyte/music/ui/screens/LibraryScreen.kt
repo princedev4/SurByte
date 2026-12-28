@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -82,11 +83,13 @@ fun LibraryScreen(
     onDeleteDownload: (String) -> Unit = {},
     onDuplicatePlaylist: (String) -> Unit = {},
     onMovePlaylistTrack: (String, Int, Int) -> Unit = { _, _, _ -> },
+    onImportPlaylist: (String, String, (Int) -> Unit) -> Unit = { _, _, _ -> },
 ) {
     var tab by remember { mutableStateOf("favorites") }
     var sortBy by remember { mutableStateOf("default") } // default | title | artist | duration
     var selectedPlaylistId by remember { mutableStateOf<String?>(null) }
     var renameTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var importPlaylistOpen by remember { mutableStateOf(false) }
 
     val activePlaylist = selectedPlaylistId?.let { id -> state.playlists.firstOrNull { it.id == id } }
     val accent = state.accentColor
@@ -626,9 +629,32 @@ fun LibraryScreen(
                         ) {
                             Icon(Icons.Filled.Add, contentDescription = null, tint = accent)
                         }
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text("Create New Playlist", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             Text("Organize & rename your playlists", color = SurByteColors.TextSecondary, fontSize = 12.sp)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color(0x14FFFFFF))
+                            .border(1.dp, Color(0x1DFFFFFF), RoundedCornerShape(18.dp))
+                            .clickable { importPlaylistOpen = true }
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier.size(46.dp).clip(RoundedCornerShape(13.dp)).background(Color(0x22FFFFFF)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Filled.FileDownload, contentDescription = null, tint = Color.White)
+                        }
+                        Column {
+                            Text("Import Playlist (M3U / Text)", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text("Paste song names or .m3u stream links", color = SurByteColors.TextSecondary, fontSize = 12.sp)
                         }
                     }
                     Spacer(Modifier.height(10.dp))
@@ -683,6 +709,53 @@ fun LibraryScreen(
                 }
             }
         }
+    }
+
+    if (importPlaylistOpen) {
+        var plName by remember { mutableStateOf("Imported Mix") }
+        var plRaw by remember { mutableStateOf("") }
+        var resultMsg by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { importPlaylistOpen = false },
+            containerColor = Color(0xFF151521),
+            title = { Text("Import Playlist", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = plName,
+                        onValueChange = { plName = it },
+                        placeholder = { Text("Playlist Name", color = SurByteColors.TextMuted) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = plRaw,
+                        onValueChange = { plRaw = it },
+                        placeholder = { Text("Paste Song - Artist lines or M3U links...", color = SurByteColors.TextMuted) },
+                        maxLines = 6,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    resultMsg?.let { Text(it, color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !state.importingPlaylist && plRaw.isNotBlank(),
+                    onClick = {
+                        onImportPlaylist(plName, plRaw) { count ->
+                            resultMsg = if (count > 0) "Imported $count tracks!" else "No matching tracks found."
+                            if (count > 0) importPlaylistOpen = false
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black),
+                ) {
+                    Text(if (state.importingPlaylist) "Importing..." else "Import", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { importPlaylistOpen = false }) { Text("Cancel", color = SurByteColors.TextSecondary) }
+            },
+        )
     }
 
     renameTarget?.let { (plId, oldName) ->

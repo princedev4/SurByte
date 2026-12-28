@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
@@ -92,8 +93,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -135,6 +139,7 @@ fun NowPlayingScreen(
     onStopAfterTrack: (Boolean) -> Unit,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onDownloadTrack: (Track) -> Unit = {},
+    onLoadSongDna: (Track) -> Unit = {},
 ) {
     val track = state.currentTrack ?: return
     val context = LocalContext.current
@@ -144,9 +149,11 @@ fun NowPlayingScreen(
     var scrubbing by remember { mutableStateOf<Float?>(null) }
     var sleepDialogOpen by remember { mutableStateOf(false) }
     var moreMenuOpen by remember { mutableStateOf(false) }
+    var songDnaOpen by remember { mutableStateOf(false) }
 
     BackHandler {
         when {
+            songDnaOpen -> songDnaOpen = false
             moreMenuOpen -> moreMenuOpen = false
             sleepDialogOpen -> sleepDialogOpen = false
             panel != "art" -> panel = "art"
@@ -618,17 +625,47 @@ fun NowPlayingScreen(
                                 ) {
                                     itemsIndexed(state.lyrics.synced) { idx, line ->
                                         val isActive = idx == activeLyricIdx
-                                        Text(
-                                            text = line.text,
-                                            color = if (isActive) Color.White else Color.White.copy(alpha = 0.34f),
-                                            fontSize = if (isActive) fontActive else fontNormal,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            lineHeight = if (isActive) (fontActive.value + 7).sp else (fontNormal.value + 6).sp,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable { onSeek((line.timeSec * 1000).toLong()) }
-                                                .padding(vertical = 2.dp),
-                                        )
+                                        if (isActive) {
+                                            val nextTime = state.lyrics.synced.getOrNull(idx + 1)?.timeSec ?: (line.timeSec + 4.0)
+                                            val span = (nextTime - line.timeSec).coerceIn(0.8, 8.0)
+                                            val lineFrac = ((posSec - line.timeSec) / span).toFloat().coerceIn(0f, 1f)
+                                            val words = line.text.split(" ")
+                                            val litCount = kotlin.math.ceil(words.size * lineFrac.toDouble()).toInt().coerceIn(1, words.size)
+                                            val styled = buildAnnotatedString {
+                                                words.forEachIndexed { wIdx, word ->
+                                                    withStyle(
+                                                        SpanStyle(
+                                                            color = if (wIdx < litCount) Color.White else Color.White.copy(alpha = 0.45f)
+                                                        )
+                                                    ) {
+                                                        append(word)
+                                                        if (wIdx < words.lastIndex) append(" ")
+                                                    }
+                                                }
+                                            }
+                                            Text(
+                                                text = styled,
+                                                fontSize = fontActive,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                lineHeight = (fontActive.value + 7).sp,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable { onSeek((line.timeSec * 1000).toLong()) }
+                                                    .padding(vertical = 2.dp),
+                                            )
+                                        } else {
+                                            Text(
+                                                text = line.text,
+                                                color = Color.White.copy(alpha = 0.34f),
+                                                fontSize = fontNormal,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                lineHeight = (fontNormal.value + 6).sp,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable { onSeek((line.timeSec * 1000).toLong()) }
+                                                    .padding(vertical = 2.dp),
+                                            )
+                                        }
                                     }
                                 }
                             } else if (!state.lyrics.plain.isNullOrBlank()) {
@@ -864,6 +901,11 @@ fun NowPlayingScreen(
                             )
                         }
                     }
+                    MoreRow(Icons.Filled.Info, "Song DNA & Artist Credits") {
+                        moreMenuOpen = false
+                        onLoadSongDna(track)
+                        songDnaOpen = true
+                    }
                     MoreRow(Icons.Filled.Add, "Add to Playlist / Queue") {
                         moreMenuOpen = false
                         onOpenPlaylist(track)
@@ -902,6 +944,43 @@ fun NowPlayingScreen(
             },
             confirmButton = {
                 TextButton(onClick = { moreMenuOpen = false }) { Text("Close", color = Color.White, fontWeight = FontWeight.Bold) }
+            },
+        )
+    }
+
+    if (songDnaOpen) {
+        AlertDialog(
+            onDismissRequest = { songDnaOpen = false },
+            containerColor = Color(0xFF171821),
+            title = {
+                Column {
+                    Text("Song DNA", color = Color.White, fontWeight = FontWeight.ExtraBold)
+                    Text("${track.title} • ${track.artist}", color = Color(0xFF9EA2B3), fontSize = 12.sp)
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    StatLine("Source", sourceLabel)
+                    if (track.album.isNotBlank()) StatLine("Album", track.album)
+                    if (track.genre.isNotBlank()) StatLine("Genre", track.genre)
+                    StatLine("Audio Output", state.activeAudioFormat)
+                    StatLine("Device", outputDeviceName)
+                    Spacer(Modifier.height(4.dp))
+                    Text("About ${track.artist}", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                    if (state.songDnaLoading) {
+                        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                    } else if (state.songDna != null) {
+                        Text(state.songDna.artistSummary, color = Color(0xFFD2D5E0), fontSize = 12.5.sp, lineHeight = 18.sp)
+                    } else {
+                        Text("No public artist bio found on Wikipedia for \"${track.artist}\".", color = Color(0xFF8C90A1), fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { songDnaOpen = false }) { Text("Close", color = Color.White, fontWeight = FontWeight.Bold) }
             },
         )
     }

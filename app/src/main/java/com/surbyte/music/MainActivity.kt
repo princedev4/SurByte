@@ -254,6 +254,7 @@ private fun SurByteRoot(
                         onDeleteDownload = vm::deleteDownload,
                         onDuplicatePlaylist = vm::duplicatePlaylist,
                         onMovePlaylistTrack = vm::moveTrackInPlaylist,
+                        onImportPlaylist = vm::importPlaylistFromText,
                     )
                 }
             }
@@ -384,6 +385,7 @@ private fun SurByteRoot(
                 onStopAfterTrack = vm::setStopAfterTrack,
                 onUpdateSettings = vm::updateSettings,
                 onDownloadTrack = vm::downloadTrack,
+                onLoadSongDna = vm::loadSongDna,
             )
         }
 
