@@ -453,5 +453,4 @@ private fun TrackShelf(
             }
         }
     }
-    }
 }
