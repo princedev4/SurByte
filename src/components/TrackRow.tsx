@@ -82,7 +82,13 @@ export const TrackRow: React.FC<TrackRowProps> = ({
               ]}
             >
               <Text style={styles.badgeText}>
-                {track.source === 'local' ? 'LOCAL' : 'HD'}
+                {track.source === 'local'
+                  ? 'LOCAL'
+                  : track.source === 'jamendo'
+                  ? 'JAMENDO'
+                  : track.source === 'podcast'
+                  ? 'PODCAST'
+                  : 'HD'}
               </Text>
             </View>
           )}

@@ -7,6 +7,9 @@ const KEYS = {
   history: '@surbyte/history_v1',
   recentSearches: '@surbyte/recent_searches_v1',
   settings: '@surbyte/settings_v1',
+  localTracks: '@surbyte/local_tracks_v1',
+  lastQueue: '@surbyte/last_queue_v1',
+  playCounts: '@surbyte/play_counts_v1',
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -29,6 +32,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoplay: true,
   hapticsEnabled: true,
   showSourceBadge: true,
+  enabledSources: ['audius', 'jamendo', 'local'],
+  jamendoClientId: '',
 };
 
 async function readJson<T>(key: string, fallback: T): Promise<T> {
@@ -67,4 +72,19 @@ export const storage = {
     return { ...DEFAULT_SETTINGS, ...stored };
   },
   saveSettings: (settings: AppSettings) => writeJson(KEYS.settings, settings),
+
+  loadLocalTracks: () => readJson<Track[]>(KEYS.localTracks, []),
+  saveLocalTracks: (tracks: Track[]) => writeJson(KEYS.localTracks, tracks),
+
+  loadLastQueue: () =>
+    readJson<{ queue: Track[]; index: number; position: number }>(KEYS.lastQueue, {
+      queue: [],
+      index: -1,
+      position: 0,
+    }),
+  saveLastQueue: (queue: Track[], index: number, position: number) =>
+    writeJson(KEYS.lastQueue, { queue: queue.slice(0, 60), index, position }),
+
+  loadPlayCounts: () => readJson<Record<string, number>>(KEYS.playCounts, {}),
+  savePlayCounts: (counts: Record<string, number>) => writeJson(KEYS.playCounts, counts),
 };

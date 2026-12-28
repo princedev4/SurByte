@@ -10,6 +10,7 @@ import {
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import Slider from '@react-native-community/slider';
@@ -19,7 +20,9 @@ import {
   AppSettings,
   AudioQuality,
   LyricsSize,
+  TrackSource,
 } from '../types/music';
+import { MUSIC_SOURCES } from '../services/sources';
 import {
   COLORS,
   EQ_PRESETS,
@@ -246,6 +249,75 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onChange={(v) => onUpdateSettings({ showSourceBadge: v })}
                 last
               />
+            </View>
+
+            {/* MUSIC SOURCES */}
+            <Text style={styles.sectionLabel}>Music Sources</Text>
+            <View style={styles.cardPad}>
+              {MUSIC_SOURCES.map((src) => {
+                const enabledList = settings.enabledSources ?? ['audius', 'jamendo', 'local'];
+                const isEnabled = enabledList.includes(src.id);
+                const needsKey = src.requiresKey && !settings.jamendoClientId?.trim();
+                const statusLabel = !isEnabled
+                  ? 'Disabled'
+                  : needsKey
+                  ? 'Needs Client ID'
+                  : 'Active';
+                return (
+                  <View key={src.id} style={styles.sourceItem}>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Text style={styles.rowTitle}>{src.name}</Text>
+                        <Text
+                          style={{
+                            fontSize: 10.5,
+                            fontWeight: '700',
+                            color: !isEnabled
+                              ? COLORS.textMuted
+                              : needsKey
+                              ? '#F59E0B'
+                              : '#22C55E',
+                          }}
+                        >
+                          {statusLabel}
+                        </Text>
+                      </View>
+                      <Text style={styles.rowHint}>{src.description}</Text>
+                    </View>
+                    <Switch
+                      value={isEnabled}
+                      onValueChange={(next) => {
+                        const prev = settings.enabledSources ?? ['audius', 'jamendo', 'local'];
+                        const updated: TrackSource[] = next
+                          ? Array.from(new Set([...prev, src.id]))
+                          : prev.filter((id) => id !== src.id);
+                        onUpdateSettings({ enabledSources: updated });
+                      }}
+                      trackColor={{
+                        false: 'rgba(255,255,255,0.14)',
+                        true: `${accentColor}99`,
+                      }}
+                      thumbColor={isEnabled ? accentColor : '#B8BECB'}
+                    />
+                  </View>
+                );
+              })}
+
+              <View style={{ marginTop: 6, gap: 6 }}>
+                <Text style={styles.rowTitle}>Jamendo Client ID (Optional)</Text>
+                <TextInput
+                  value={settings.jamendoClientId ?? ''}
+                  onChangeText={(txt) => onUpdateSettings({ jamendoClientId: txt })}
+                  placeholder="Paste free Jamendo API v3.0 client_id"
+                  placeholderTextColor={COLORS.textMuted}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  style={styles.sourceInput}
+                />
+                <Text style={styles.rowHint}>
+                  Note: Hardware Android DSP EQ & Background Media3 service run natively in the SurByte-Android APK; Expo Web/Go uses UI EQ presets.
+                </Text>
+              </View>
             </View>
 
             {/* AUDIO & PLAYBACK */}
@@ -975,5 +1047,22 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     fontSize: 11.5,
     marginTop: 1,
+  },
+  sourceItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingVertical: 6,
+  },
+  sourceInput: {
+    color: COLORS.textPrimary,
+    backgroundColor: 'rgba(0,0,0,0.28)',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontSize: 13,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
   },
 });

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -26,8 +27,11 @@ interface LyricsViewProps {
   position: number;
   accentColor: string;
   sizeMode?: LyricsSize;
+  defaultTitle?: string;
+  defaultArtist?: string;
   onSeek: (seconds: number) => void;
   onRetry: () => void;
+  onManualSearch?: (title: string, artist: string) => void;
 }
 
 const AnimatedLyricLine: React.FC<{
@@ -111,13 +115,25 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   position,
   accentColor,
   sizeMode = 'md',
+  defaultTitle = '',
+  defaultArtist = '',
   onSeek,
   onRetry,
+  onManualSearch,
 }) => {
   const fontCfg = FONT_SCALE[sizeMode];
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const lineOffsets = useRef<Record<number, number>>({});
   const lastScrolledIdx = useRef<number>(-1);
+  const [showManual, setShowManual] = useState(false);
+  const [manualTitle, setManualTitle] = useState(defaultTitle);
+  const [manualArtist, setManualArtist] = useState(defaultArtist);
+
+  useEffect(() => {
+    setManualTitle(defaultTitle);
+    setManualArtist(defaultArtist);
+    setShowManual(false);
+  }, [defaultTitle, defaultArtist]);
 
   const activeIdx = findActiveLyricIndex(lyrics.synced, position);
 
@@ -206,13 +222,51 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
       <Text style={styles.hint}>
         Independent or instrumental tracks may not have lyrics on LRCLIB yet.
       </Text>
-      <Pressable
-        onPress={onRetry}
-        style={[styles.retryBtn, { borderColor: accentColor }]}
-      >
-        <Ionicons name="refresh" size={16} color={accentColor} />
-        <Text style={[styles.retryText, { color: accentColor }]}>Retry Search</Text>
-      </Pressable>
+      <View style={styles.emptyActions}>
+        <Pressable
+          onPress={onRetry}
+          style={[styles.retryBtn, { borderColor: accentColor }]}
+        >
+          <Ionicons name="refresh" size={16} color={accentColor} />
+          <Text style={[styles.retryText, { color: accentColor }]}>Retry Search</Text>
+        </Pressable>
+        {onManualSearch && (
+          <Pressable
+            onPress={() => setShowManual((p) => !p)}
+            style={styles.retryBtn}
+          >
+            <Ionicons name="search" size={15} color={COLORS.textPrimary} />
+            <Text style={[styles.retryText, { color: COLORS.textPrimary }]}>
+              {showManual ? 'Hide Search' : 'Manual Search'}
+            </Text>
+          </Pressable>
+        )}
+      </View>
+
+      {showManual && onManualSearch && (
+        <View style={styles.manualCard}>
+          <TextInput
+            value={manualTitle}
+            onChangeText={setManualTitle}
+            placeholder="Song title"
+            placeholderTextColor={COLORS.textMuted}
+            style={styles.manualInput}
+          />
+          <TextInput
+            value={manualArtist}
+            onChangeText={setManualArtist}
+            placeholder="Artist name (optional)"
+            placeholderTextColor={COLORS.textMuted}
+            style={styles.manualInput}
+          />
+          <Pressable
+            onPress={() => onManualSearch(manualTitle, manualArtist)}
+            style={[styles.manualSubmit, { backgroundColor: accentColor }]}
+          >
+            <Text style={styles.manualSubmitText}>Search LRCLIB</Text>
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 };
@@ -324,5 +378,41 @@ const styles = StyleSheet.create({
   retryText: {
     fontSize: 13,
     fontWeight: '700',
+  },
+  emptyActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  manualCard: {
+    width: '100%',
+    marginTop: 12,
+    gap: 8,
+    padding: 12,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
+  manualInput: {
+    color: COLORS.textPrimary,
+    backgroundColor: 'rgba(0,0,0,0.28)',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontSize: 13,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
+  manualSubmit: {
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  manualSubmitText: {
+    color: COLORS.black,
+    fontSize: 13,
+    fontWeight: '800',
   },
 });

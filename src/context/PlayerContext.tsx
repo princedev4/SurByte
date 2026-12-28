@@ -75,10 +75,14 @@ interface PlayerContextValue {
   lyrics: LyricsResult;
   lyricsLoading: boolean;
   reloadLyrics: () => void;
+  searchLyricsManually: (title: string, artist: string) => Promise<void>;
 
   favorites: Track[];
   playlists: Playlist[];
   history: Track[];
+  localTracks: Track[];
+  playCounts: Record<string, number>;
+  mostPlayed: Track[];
   recentSearches: string[];
   settings: AppSettings;
 
@@ -96,16 +100,21 @@ interface PlayerContextValue {
   setStopAfterTrack: (enabled: boolean) => void;
   jumpToQueueIndex: (index: number) => void;
   addToQueueNext: (track: Track) => void;
+  addToQueueLast: (track: Track) => void;
   removeFromQueue: (index: number) => void;
   moveInQueue: (from: number, to: number) => void;
   clearUpcomingQueue: () => void;
+  saveQueueAsPlaylist: (name: string) => void;
 
   isFavorite: (trackId: string) => boolean;
   toggleFavorite: (track: Track) => void;
   createPlaylist: (name: string, initialTrack?: Track) => void;
+  renamePlaylist: (playlistId: string, newName: string) => void;
   deletePlaylist: (playlistId: string) => void;
   addTrackToPlaylist: (playlistId: string, track: Track) => void;
   removeTrackFromPlaylist: (playlistId: string, trackId: string) => void;
+  addLocalTrack: (track: Track) => void;
+  removeLocalTrack: (trackId: string) => void;
   addRecentSearch: (term: string) => void;
   clearRecentSearches: () => void;
   clearHistory: () => void;
@@ -149,6 +158,8 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   const [favorites, setFavorites] = useState<Track[]>([]);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [history, setHistory] = useState<Track[]>([]);
+  const [localTracks, setLocalTracks] = useState<Track[]>([]);
+  const [playCounts, setPlayCounts] = useState<Record<string, number>>({});
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [hydrated, setHydrated] = useState(false);
@@ -193,21 +204,34 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   useEffect(() => {
     let active = true;
     (async () => {
-      const [favs, pls, hist, searches, savedSettings] =
+      const [favs, pls, hist, searches, savedSettings, locals, counts, savedQueue] =
         await Promise.all([
           storage.loadFavorites(),
           storage.loadPlaylists(),
           storage.loadHistory(),
           storage.loadRecentSearches(),
           storage.loadSettings(),
+          storage.loadLocalTracks(),
+          storage.loadPlayCounts(),
+          storage.loadLastQueue(),
         ]);
       if (!active) return;
       setFavorites(favs);
       setPlaylists(pls);
       setHistory(hist);
+      setLocalTracks(locals);
+      setPlayCounts(counts);
       setRecentSearches(searches);
       setSettings(savedSettings);
       setPlaybackRateState(savedSettings.defaultSpeed);
+      if (savedQueue.queue.length > 0) {
+        const safeIdx = Math.max(
+          0,
+          Math.min(savedQueue.index, savedQueue.queue.length - 1)
+        );
+        setQueue(savedQueue.queue);
+        setCurrentIndex(safeIdx);
+      }
       setHydrated(true);
     })();
     return () => {
@@ -225,6 +249,15 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   useEffect(() => {
     if (hydrated) storage.saveHistory(history);
   }, [history, hydrated]);
+  useEffect(() => {
+    if (hydrated) storage.saveLocalTracks(localTracks);
+  }, [localTracks, hydrated]);
+  useEffect(() => {
+    if (hydrated) storage.savePlayCounts(playCounts);
+  }, [playCounts, hydrated]);
+  useEffect(() => {
+    if (hydrated) storage.saveLastQueue(queue, currentIndex, 0);
+  }, [queue, currentIndex, hydrated]);
   useEffect(() => {
     if (hydrated) storage.saveRecentSearches(recentSearches);
   }, [recentSearches, hydrated]);
@@ -264,7 +297,22 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       track,
       ...prev.filter((item) => item.id !== track.id),
     ].slice(0, 40));
+    setPlayCounts((prev) => ({
+      ...prev,
+      [track.id]: (prev[track.id] ?? 0) + 1,
+    }));
   }, []);
+
+  const mostPlayed = useMemo(() => {
+    const map = new Map<string, Track>();
+    for (const t of [...history, ...favorites, ...localTracks]) {
+      if (!map.has(t.id)) map.set(t.id, t);
+    }
+    return Array.from(map.values())
+      .filter((t) => (playCounts[t.id] ?? 0) > 0)
+      .sort((a, b) => (playCounts[b.id] ?? 0) - (playCounts[a.id] ?? 0))
+      .slice(0, 30);
+  }, [history, favorites, localTracks, playCounts]);
 
   const clearFade = useCallback(() => {
     if (fadeIntervalRef.current) {
@@ -375,6 +423,18 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       setLyricsLoading(false);
     }
   }, []);
+
+  const searchLyricsManually = useCallback(
+    async (title: string, artist: string) => {
+      const cleanTitle = title.trim();
+      if (!cleanTitle) return;
+      setLyricsLoading(true);
+      const result = await fetchLyrics(cleanTitle, artist.trim(), currentTrack?.duration);
+      setLyrics(result);
+      setLyricsLoading(false);
+    },
+    [currentTrack?.duration]
+  );
 
   useEffect(() => {
     if (settings.autoFetchLyrics) {
@@ -535,6 +595,10 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     if (!currentTrack) return;
     haptic(Haptics.ImpactFeedbackStyle.Medium);
     try {
+      if (loadedTrackIdRef.current !== currentTrack.id) {
+        loadAndPlay(currentTrack);
+        return;
+      }
       if (status.playing) {
         player.pause();
       } else {
@@ -551,7 +615,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
         err instanceof Error ? err.message : 'Playback control error.'
       );
     }
-  }, [currentTrack, status.playing, status.didJustFinish, status.duration, muted, volume, player, haptic]);
+  }, [currentTrack, loadAndPlay, status.playing, status.didJustFinish, status.duration, muted, volume, player, haptic]);
 
   const seekTo = useCallback(
     (seconds: number) => {
@@ -672,6 +736,18 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     [queue, currentIndex, playTrack, haptic]
   );
 
+  const addToQueueLast = useCallback(
+    (track: Track) => {
+      haptic(Haptics.ImpactFeedbackStyle.Light);
+      if (queue.length === 0) {
+        playTrack(track, [track]);
+        return;
+      }
+      setQueue((prev) => [...prev, track]);
+    },
+    [queue.length, playTrack, haptic]
+  );
+
   const removeFromQueue = useCallback(
     (index: number) => {
       if (index === currentIndex || index < 0 || index >= queue.length) return;
@@ -714,6 +790,24 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     setCurrentIndex(0);
   }, [currentTrack]);
 
+  const saveQueueAsPlaylist = useCallback(
+    (name: string) => {
+      const trimmed = name.trim();
+      if (!trimmed || queue.length === 0) return;
+      haptic(Haptics.ImpactFeedbackStyle.Medium);
+      const now = Date.now();
+      const created: Playlist = {
+        id: `pl_${now}_${Math.random().toString(36).slice(2, 6)}`,
+        name: trimmed,
+        tracks: [...queue],
+        createdAt: now,
+        updatedAt: now,
+      };
+      setPlaylists((prev) => [created, ...prev]);
+    },
+    [queue, haptic]
+  );
+
   // Library actions
   const isFavorite = useCallback(
     (trackId: string) => favorites.some((t) => t.id === trackId),
@@ -746,6 +840,27 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     },
     []
   );
+
+  const renamePlaylist = useCallback((playlistId: string, newName: string) => {
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    setPlaylists((prev) =>
+      prev.map((p) =>
+        p.id === playlistId ? { ...p, name: trimmed, updatedAt: Date.now() } : p
+      )
+    );
+  }, []);
+
+  const addLocalTrack = useCallback((track: Track) => {
+    setLocalTracks((prev) => [
+      track,
+      ...prev.filter((t) => t.id !== track.id && t.streamUrl !== track.streamUrl),
+    ]);
+  }, []);
+
+  const removeLocalTrack = useCallback((trackId: string) => {
+    setLocalTracks((prev) => prev.filter((t) => t.id !== trackId));
+  }, []);
 
   const deletePlaylist = useCallback((playlistId: string) => {
     setPlaylists((prev) => prev.filter((p) => p.id !== playlistId));
@@ -864,10 +979,14 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     lyrics,
     lyricsLoading,
     reloadLyrics: () => loadLyricsForTrack(currentTrack),
+    searchLyricsManually,
 
     favorites,
     playlists,
     history,
+    localTracks,
+    playCounts,
+    mostPlayed,
     recentSearches,
     settings,
 
@@ -885,16 +1004,21 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     setStopAfterTrack,
     jumpToQueueIndex,
     addToQueueNext,
+    addToQueueLast,
     removeFromQueue,
     moveInQueue,
     clearUpcomingQueue,
+    saveQueueAsPlaylist,
 
     isFavorite,
     toggleFavorite,
     createPlaylist,
+    renamePlaylist,
     deletePlaylist,
     addTrackToPlaylist,
     removeTrackFromPlaylist,
+    addLocalTrack,
+    removeLocalTrack,
     addRecentSearch,
     clearRecentSearches,
     clearHistory,

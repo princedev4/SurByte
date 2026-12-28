@@ -13,10 +13,18 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePlayer } from '../context/PlayerContext';
-import { searchAudiusTracks } from '../services/audius';
-import { Track } from '../types/music';
+import { unifiedSearch } from '../services/sources';
+import { Track, TrackSource } from '../types/music';
 import { COLORS, MOOD_CARDS } from '../theme/tokens';
 import { TrackRow } from '../components/TrackRow';
+
+type SourceFilter = 'all' | 'audius' | 'jamendo' | 'local';
+const SOURCE_FILTERS: { id: SourceFilter; label: string }[] = [
+  { id: 'all', label: 'All Sources' },
+  { id: 'audius', label: 'Audius' },
+  { id: 'jamendo', label: 'Jamendo' },
+  { id: 'local', label: 'Local' },
+];
 
 export const SearchScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
@@ -25,6 +33,7 @@ export const SearchScreen: React.FC = () => {
     isPlaying,
     accentColor,
     recentSearches,
+    localTracks,
     settings,
     playTrack,
     isFavorite,
@@ -40,6 +49,7 @@ export const SearchScreen: React.FC = () => {
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
 
   const openInYouTubeMusic = (term: string) => {
     const q = term.trim();
@@ -62,9 +72,16 @@ export const SearchScreen: React.FC = () => {
       setSearching(true);
       setError(null);
       try {
-        const list = await searchAudiusTracks(trimmed, 50, 0);
-        setResults(list);
-        setHasMore(list.length >= 40);
+        const { tracks, errors } = await unifiedSearch(
+          trimmed,
+          settings,
+          localTracks,
+          30,
+          0
+        );
+        setResults(tracks);
+        setError(errors.length > 0 ? errors.join(' • ') : null);
+        setHasMore(tracks.length >= 25);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Search failed.');
         setHasMore(false);
@@ -74,14 +91,20 @@ export const SearchScreen: React.FC = () => {
     }, 420);
 
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [query, settings, localTracks]);
 
   const handleLoadMore = async () => {
     const trimmed = query.trim();
     if (!trimmed || loadingMore) return;
     setLoadingMore(true);
     try {
-      const more = await searchAudiusTracks(trimmed, 50, results.length);
+      const { tracks: more } = await unifiedSearch(
+        trimmed,
+        settings,
+        localTracks,
+        30,
+        results.length
+      );
       if (more.length === 0) {
         setHasMore(false);
       } else {
@@ -90,7 +113,7 @@ export const SearchScreen: React.FC = () => {
           const unique = more.filter((t) => !seen.has(t.id));
           return [...prev, ...unique];
         });
-        setHasMore(more.length >= 40);
+        setHasMore(more.length >= 25);
       }
     } catch {
       setHasMore(false);
@@ -99,7 +122,10 @@ export const SearchScreen: React.FC = () => {
     }
   };
 
-  const combinedResults = results;
+  const combinedResults =
+    sourceFilter === 'all'
+      ? results
+      : results.filter((t) => t.source === (sourceFilter as TrackSource));
 
   const handleSubmit = (term?: string) => {
     const target = (term ?? query).trim();
@@ -196,7 +222,39 @@ export const SearchScreen: React.FC = () => {
 
       {/* Active Search State */}
       {query.trim().length > 0 && (
-        <View style={{ marginTop: 14 }}>
+        <View style={{ marginTop: 6 }}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterRow}
+          >
+            {SOURCE_FILTERS.map((f) => {
+              const active = sourceFilter === f.id;
+              return (
+                <Pressable
+                  key={f.id}
+                  onPress={() => setSourceFilter(f.id)}
+                  style={[
+                    styles.filterChip,
+                    active && {
+                      backgroundColor: accentColor,
+                      borderColor: accentColor,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.filterChipText,
+                      active && { color: COLORS.black },
+                    ]}
+                  >
+                    {f.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
           {searching && (
             <View style={styles.loadingRow}>
               <ActivityIndicator size="small" color={accentColor} />
@@ -232,10 +290,12 @@ export const SearchScreen: React.FC = () => {
             <Ionicons name="open-outline" size={16} color={COLORS.textMuted} />
           </Pressable>
 
-          {results.length > 0 && (
+          {combinedResults.length > 0 && (
             <View style={styles.resultGroup}>
-              <Text style={styles.groupLabel}>Online Results ({results.length})</Text>
-              {results.map((track) => (
+              <Text style={styles.groupLabel}>
+                Results ({combinedResults.length})
+              </Text>
+              {combinedResults.map((track) => (
                 <TrackRow
                   key={track.id}
                   track={track}
@@ -459,5 +519,22 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     fontSize: 11.5,
     marginTop: 1,
+  },
+  filterRow: {
+    gap: 8,
+    paddingBottom: 12,
+  },
+  filterChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
+  filterChipText: {
+    color: COLORS.textSecondary,
+    fontSize: 12.5,
+    fontWeight: '700',
   },
 });

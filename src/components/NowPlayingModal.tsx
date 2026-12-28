@@ -78,6 +78,7 @@ export const NowPlayingModal: React.FC = () => {
     lyrics,
     lyricsLoading,
     reloadLyrics,
+    searchLyricsManually,
     settings,
     updateSettings,
   } = usePlayer();
@@ -205,11 +206,14 @@ export const NowPlayingModal: React.FC = () => {
               position={effectivePos}
               accentColor={accentColor}
               sizeMode={settings.lyricsSize}
+              defaultTitle={currentTrack.title}
+              defaultArtist={currentTrack.artist}
               onSeek={(t) => {
                 seekTo(t);
                 setPanel('lyrics');
               }}
               onRetry={reloadLyrics}
+              onManualSearch={searchLyricsManually}
             />
           )}
 

@@ -1,4 +1,4 @@
-export type TrackSource = 'audius' | 'local';
+export type TrackSource = 'audius' | 'jamendo' | 'podcast' | 'local';
 
 export type RepeatMode = 'off' | 'all' | 'one';
 
@@ -92,4 +92,6 @@ export interface AppSettings {
   autoplay: boolean;
   hapticsEnabled: boolean;
   showSourceBadge: boolean;
+  enabledSources: TrackSource[];
+  jamendoClientId: string;
 }
