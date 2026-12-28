@@ -42,6 +42,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.VolumeDown
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -52,7 +54,7 @@ import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.FormatQuote
-import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
@@ -96,6 +98,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.surbyte.music.data.DownloadStatus
+import com.surbyte.music.media.AudioDeviceHelper
 import com.surbyte.music.model.AppSettings
 import com.surbyte.music.model.EqPreset
 import com.surbyte.music.model.RepeatMode
@@ -172,13 +175,15 @@ fun NowPlayingScreen(
         if (state.lyrics.synced.isEmpty()) -1
         else state.lyrics.synced.indexOfLast { it.timeSec <= posSec + 0.25 }
     }
-    val liveLyricPreview: String? = when {
+    val liveLyricPreview: String = when {
         state.lyrics.synced.isNotEmpty() -> {
             val line = state.lyrics.synced.getOrNull(activeLyricIdx.coerceAtLeast(0))?.text
-            line?.takeIf { it.isNotBlank() && it != "♪" }
+            line?.takeIf { it.isNotBlank() && it != "♪" } ?: "♪ Lyrics"
         }
-        !state.lyrics.plain.isNullOrBlank() -> "View Lyrics"
-        else -> null
+        else -> "♪ Lyrics"
+    }
+    val outputDeviceName = remember(track.id, state.isPlaying) {
+        AudioDeviceHelper.getActiveOutputName(context)
     }
 
     // 100% OPAQUE container + touch-swallow so HomeScreen behind NEVER shows or scrolls
@@ -268,38 +273,28 @@ fun NowPlayingScreen(
                             .padding(horizontal = 24.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        // Top drag handle + "Playing from..." + minimize button
-                        Box(modifier = Modifier.fillMaxWidth()) {
+                        // Top drag handle + "Playing from..." (swipe-down anywhere on top minimizes)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onDismiss)
+                                .padding(top = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
                             Box(
                                 modifier = Modifier
-                                    .align(Alignment.CenterStart)
-                                    .size(34.dp)
+                                    .width(40.dp)
+                                    .height(4.dp)
                                     .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.32f))
-                                    .clickable(onClick = onDismiss),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Minimize", tint = Color.White, modifier = Modifier.size(22.dp))
-                            }
-                            Column(
-                                modifier = Modifier.align(Alignment.Center),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(38.dp)
-                                        .height(4.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.55f))
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    "Playing from $sourceLabel",
-                                    color = Color.White.copy(alpha = 0.88f),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
+                                    .background(Color.White.copy(alpha = 0.6f))
+                            )
+                            Spacer(Modifier.height(7.dp))
+                            Text(
+                                "Playing from $sourceLabel",
+                                color = Color.White.copy(alpha = 0.9f),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
                         }
 
                         // Spacer lets the full-bleed artwork breathe cleanly
@@ -380,35 +375,31 @@ fun NowPlayingScreen(
 
                         Spacer(Modifier.height(12.dp))
 
-                        // Live Synced Lyric Preview Line (matches promo image!)
-                        if (liveLyricPreview != null) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { panel = "lyrics" }
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    text = liveLyricPreview,
-                                    color = Color.White.copy(alpha = 0.9f),
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = "Open Lyrics",
-                                    tint = Color.White.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        } else if (state.settings.showVisualizer) {
-                            PulseVisualizer(isPlaying = state.isPlaying, color = Color.White)
+                        // Always show "♪ Lyrics >" or active synced lyric line!
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { panel = "lyrics" }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = liveLyricPreview,
+                                color = Color.White.copy(alpha = 0.92f),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = "Open Lyrics",
+                                tint = Color.White.copy(alpha = 0.72f),
+                                modifier = Modifier.size(16.dp),
+                            )
                         }
 
                         Spacer(Modifier.height(8.dp))
@@ -501,36 +492,73 @@ fun NowPlayingScreen(
 
                         Spacer(Modifier.height(10.dp))
 
-                        // Minimal Bottom Bar: Lyrics | Sleep Timer | Shuffle/Repeat | Audio/EQ | Queue
+                        // Sleek inline Volume Slider (matches 1st reference pic!)
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            IconButton(onClick = { panel = "lyrics" }) {
-                                Icon(Icons.Filled.FormatQuote, contentDescription = "Lyrics", tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(22.dp))
+                            Icon(
+                                Icons.AutoMirrored.Filled.VolumeDown,
+                                contentDescription = "Volume down",
+                                tint = Color.White.copy(alpha = 0.65f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Slider(
+                                value = state.volume,
+                                onValueChange = onVolumeChange,
+                                valueRange = 0f..1f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = Color.White,
+                                    activeTrackColor = Color.White,
+                                    inactiveTrackColor = Color(0x36FFFFFF),
+                                ),
+                                modifier = Modifier.weight(1f).height(26.dp),
+                            )
+                            Icon(
+                                Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = "Volume up",
+                                tint = Color.White.copy(alpha = 0.65f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+
+                        Spacer(Modifier.height(6.dp))
+
+                        // Ultra-clean 3-Icon Bottom Row + Live Connected Output Device Name
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                IconButton(onClick = { panel = "lyrics" }) {
+                                    Icon(Icons.Filled.FormatQuote, contentDescription = "Lyrics", tint = Color.White.copy(alpha = 0.78f), modifier = Modifier.size(22.dp))
+                                }
+                                IconButton(onClick = { panel = "audio" }) {
+                                    Icon(Icons.Filled.Headphones, contentDescription = "Audio & Output", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(22.dp))
+                                }
+                                IconButton(onClick = { panel = "queue" }) {
+                                    Icon(Icons.Filled.QueueMusic, contentDescription = "Queue", tint = Color.White.copy(alpha = 0.78f), modifier = Modifier.size(22.dp))
+                                }
                             }
-                            IconButton(onClick = { sleepDialogOpen = true }) {
-                                val sleepActive = state.sleepSecondsLeft > 0 || state.stopAfterTrack
-                                Icon(Icons.Filled.Bedtime, contentDescription = "Sleep Timer", tint = if (sleepActive) Color.White else Color.White.copy(alpha = 0.72f), modifier = Modifier.size(20.dp))
+                            val footerLabel = if (state.sleepSecondsLeft > 0) {
+                                "$outputDeviceName • Sleep %d:%02d".format(state.sleepSecondsLeft / 60, state.sleepSecondsLeft % 60)
+                            } else if (state.stopAfterTrack) {
+                                "$outputDeviceName • Stop after track"
+                            } else {
+                                outputDeviceName
                             }
-                            IconButton(onClick = onToggleShuffle) {
-                                Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle", tint = if (state.shuffle) Color.White else Color.White.copy(alpha = 0.55f), modifier = Modifier.size(20.dp))
-                            }
-                            IconButton(onClick = onCycleRepeat) {
-                                Icon(
-                                    if (state.repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                                    contentDescription = "Repeat",
-                                    tint = if (state.repeatMode != RepeatMode.OFF) Color.White else Color.White.copy(alpha = 0.55f),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                            IconButton(onClick = { panel = "audio" }) {
-                                Icon(Icons.Filled.Tune, contentDescription = "Audio & EQ", tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(21.dp))
-                            }
-                            IconButton(onClick = { panel = "queue" }) {
-                                Icon(Icons.Filled.QueueMusic, contentDescription = "Queue", tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(22.dp))
-                            }
+                            Text(
+                                text = footerLabel,
+                                color = Color.White.copy(alpha = 0.62f),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
                         }
                     }
                 }
@@ -803,6 +831,39 @@ fun NowPlayingScreen(
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (state.shuffle) Color.White else Color(0x18FFFFFF))
+                                .clickable { onToggleShuffle() }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("Shuffle", color = if (state.shuffle) Color.Black else Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (state.repeatMode != RepeatMode.OFF) Color.White else Color(0x18FFFFFF))
+                                .clickable { onCycleRepeat() }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                when (state.repeatMode) {
+                                    RepeatMode.ONE -> "Repeat: One"
+                                    RepeatMode.ALL -> "Repeat: All"
+                                    else -> "Repeat: Off"
+                                },
+                                color = if (state.repeatMode != RepeatMode.OFF) Color.Black else Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                            )
+                        }
+                    }
                     MoreRow(Icons.Filled.Add, "Add to Playlist / Queue") {
                         moreMenuOpen = false
                         onOpenPlaylist(track)
